@@ -1,3 +1,9 @@
+2026-11-10 - 2.0.0.9
+
+- Maintenance release.
+
+## Unreleased
+
 Unreleased - Standard titlebar controls
 
 - Added the packaged DPS icon and Language, Compact, Transparency and Color shortcuts to both native window titlebars. Appearance settings retain their existing save path; rendering actions and body cards keep their behavior.
