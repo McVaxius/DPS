@@ -13,15 +13,14 @@ internal sealed class DpsFonts : IDisposable
     private readonly IFontHandle[] handles;
     private int generation;
     internal int Generation => System.Threading.Volatile.Read(ref generation);
-    internal DpsFonts(IFontAtlas atlas, ushort[] ranges,string language)
+    internal DpsFonts(IFontAtlas atlas, ushort[] ranges, string language, string assetRoot)
     {
         handles=DpsPresentation.FontSizes.Select((size,index)=>atlas.NewDelegateFontHandle(toolkit=>toolkit.OnPreBuild(build=>
         {
             size=DpsPresentation.AtlasHeight((UiFontRole)index);
             var config=new SafeFontConfig { SizePx=size, GlyphRanges=ranges };
-            build.Font=build.AddFontFromFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),DpsPresentation.FontFiles[index]),config);
-            build.AddFontFromFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts),"seguisym.ttf"),
-                new SafeFontConfig { SizePx=size, MergeFont=build.Font, GlyphRanges=ranges });
+            var path = Path.Combine(assetRoot, "Fonts", "Selawik", DpsPresentation.FontFiles[index]);
+            build.Font = build.AddFontFromFile(path, config);
             // The language selector always displays all nine native names. Host-managed merges cover these too.
             foreach(var locale in UiText.CjkLanguages(language))
                 build.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular,new SafeFontConfig

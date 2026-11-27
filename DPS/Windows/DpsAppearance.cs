@@ -46,7 +46,8 @@ internal sealed class DpsAppearance : IDisposable
         {
             fonts?.Dispose(); text?.Dispose();
             text = new(language, role => fonts!.Push(role));
-            fonts = new(Plugin.PluginInterface.UiBuilder.FontAtlas, text.GlyphRanges(), language);
+            fonts = new(Plugin.PluginInterface.UiBuilder.FontAtlas, text.GlyphRanges(), language,
+                Plugin.PluginInterface.AssemblyLocation.DirectoryName!);
             languages = new(UiText.Languages.Select(l => new MaterialOption<string>(l.Code, l.Code, l.Name)).ToArray());
             appliedLanguage = language;
             checkedFontGeneration = -1;
