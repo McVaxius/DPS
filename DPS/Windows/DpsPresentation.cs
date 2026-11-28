@@ -4,14 +4,13 @@ using Dalamud.Bindings.ImGui;
 
 namespace DPS.Windows;
 
-internal enum UiFontRole { Body, BodyStrong, Title, PluginName, Counter, Action, CompactTitle }
+internal enum UiFontRole { Body, BodyStrong, Title, PluginName, Action, CompactTitle }
 
 internal static class DpsPresentation
 {
     // Approved DPS-review-v2 and DPS-compact-review-v1, measured in logical pixels.
     internal const uint ReferenceAccent = 0x00BCD4;
-    internal static readonly float[] FontSizes = [16, 16, 32, 22, 22, 18, 28];
-    internal static readonly string[] FontFiles = ["selawk.ttf", "selawksb.ttf", "selawkb.ttf", "selawksb.ttf", "selawksb.ttf", "selawksb.ttf", "selawkb.ttf"];
+    internal static readonly float[] FontSizes = [16, 16, 32, 22, 18, 28];
     internal static float AtlasHeight(UiFontRole role) => FontSizes[(int)role] * 4 / 3;
     internal static bool Compact => MaterialTheme.Current.Density == MaterialDensity.Compact;
     internal static float HeaderHeight => Compact ? 84 : 108;

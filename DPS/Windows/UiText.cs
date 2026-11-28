@@ -18,7 +18,6 @@ internal sealed class UiText : IDisposable
     internal static UiText Current => current ?? throw new InvalidOperationException("Enter the DPS UI frame before drawing.");
     internal static readonly (string Code,string Name)[] Languages=[("en","English"),("de","Deutsch"),("fr","Français"),
         ("es","Español"),("it","Italiano"),("ru","Русский"),("ja","日本語"),("ko","한국어"),("zh-Hans","简体中文")];
-    internal static IEnumerable<string> CjkLanguages(string selected) => new[]{"ja","ko","zh-Hans"}.OrderBy(code=>code==selected?0:1);
     private readonly ResourceManager manager;
     private readonly ResourceManager englishManager;
     private readonly Dictionary<string,string> labels;
@@ -35,7 +34,7 @@ internal sealed class UiText : IDisposable
         Culture=CultureInfo.GetCultureInfo(Language);
         manager=new ResourceManager("DPS.Localization.Strings_"+Language.Replace('-','_'),typeof(UiText).Assembly);
         Resources=manager.GetResourceSet(CultureInfo.InvariantCulture,true,false) ?? throw new MissingManifestResourceException(Language);
-        englishManager=new ResourceManager("DPS.Localization.Strings_en",typeof(UiText).Assembly);
+        englishManager=Language=="en" ? manager : new ResourceManager("DPS.Localization.Strings_en",typeof(UiText).Assembly);
         var english=englishManager.GetResourceSet(CultureInfo.InvariantCulture,true,false) ?? throw new MissingManifestResourceException("en");
         RequiredText=Values(Resources).Concat(Values(english)).Concat(Languages.Select(l=>l.Name)).Distinct().ToArray();
         labels=english.Cast<DictionaryEntry>().ToDictionary(entry=>(string)entry.Value!,entry=>(string)entry.Key,StringComparer.OrdinalIgnoreCase);
@@ -168,5 +167,10 @@ internal sealed class UiText : IDisposable
         result.Add(0); return result.ToArray();
     }
     internal static IEnumerable<string> Values(ResourceSet set) => set.Cast<DictionaryEntry>().Select(e=>(string)e.Value!);
-    public void Dispose() { manager.ReleaseAllResources();englishManager.ReleaseAllResources(); }
+    public void Dispose()
+    {
+        manager.ReleaseAllResources();
+        if (!ReferenceEquals(manager, englishManager))
+            englishManager.ReleaseAllResources();
+    }
 }

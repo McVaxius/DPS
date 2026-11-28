@@ -228,7 +228,7 @@ public sealed class MainWindow : Window
         DpsPresentation.Brand(origin + new Vector2(4, 9) * scale, brandSize * scale);
         ImGui.SetCursorScreenPos(origin + new Vector2(brandSize + 20, 6) * scale);
         ImGui.BeginGroup();
-        using (UiText.Font(cfg.UiCompact ? UiFontRole.CompactTitle : UiFontRole.Title))
+        using (UiText.Font(plugin.Appearance.TitleFontRole))
             UiGui.TextUnformatted(PluginInfo.DisplayName);
         var titleRight = ImGui.GetItemRectMax().X;
         var selectorFits = right - titleRight >= 286 * scale;

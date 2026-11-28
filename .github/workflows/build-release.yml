@@ -33,6 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: McVaxius/aethertekUI
+          ref: 8e14e0e8385bfcaaa815ed28bdd470aed31391bf
           path: aethertekUI
           ssh-key: ${{ secrets.AETHERTEKUI_DEPLOY_KEY }}
           persist-credentials: false

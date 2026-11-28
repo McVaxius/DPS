@@ -2,6 +2,7 @@ using System.Numerics;
 using AethertekUI;
 using AethertekUI.Dalamud;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
@@ -12,22 +13,24 @@ internal sealed class DpsAppearance : IDisposable
 {
     private readonly Plugin plugin;
     private UiText text = null!;
-    private DpsFonts fonts = null!;
+    private DpsFonts? fonts;
+    internal UiFontRole TitleFontRole => appliedCompact ? UiFontRole.CompactTitle : UiFontRole.Title;
     private MaterialTheme theme = null!;
     private MaterialOptions<string> languages = null!;
     private string appliedLanguage = string.Empty;
     private uint appliedAccent;
+    private bool appliedCompact;
+    private readonly bool profileMemory;
     private Vector3 accentDraft;
     private int checkedFontGeneration = -1;
     private bool fontIssueLogged;
-    private readonly ISharedImmediateTexture icon;
+    private ISharedImmediateTexture? icon;
     private readonly Dictionary<Window, (MaterialAppearanceTitleBar Actions, MaterialWindowOpacity Opacity, bool Advanced)> titlebars = new();
 
     internal DpsAppearance(Plugin plugin)
     {
         this.plugin = plugin;
-        icon = Plugin.TextureProvider.GetFromManifestResource(typeof(Plugin).Assembly, "DPS.images.icon.png");
-        Apply();
+        profileMemory = plugin.Configuration.RenderTrim.StartupDiagnostics;
     }
 
     internal void Register(Window window, bool advanced = false)
@@ -44,14 +47,23 @@ internal sealed class DpsAppearance : IDisposable
         var language = UiText.Languages.Any(l => l.Code == config.UiLanguage) ? config.UiLanguage : "en";
         if (language != appliedLanguage)
         {
-            fonts?.Dispose(); text?.Dispose();
+            text?.Dispose();
             text = new(language, role => fonts!.Push(role));
-            fonts = new(Plugin.PluginInterface.UiBuilder.FontAtlas, text.GlyphRanges(), language,
-                Plugin.PluginInterface.AssemblyLocation.DirectoryName!);
             languages = new(UiText.Languages.Select(l => new MaterialOption<string>(l.Code, l.Code, l.Name)).ToArray());
+        }
+        if (fonts is null || language != appliedLanguage || config.UiCompact != appliedCompact)
+        {
+            fonts?.Dispose();
+            fonts = null;
+            var ranges = text.GlyphRanges();
+            var atlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.OnNewFrame, true, "DPS UI");
+            fonts = new(atlas, ranges, language, Plugin.PluginInterface.AssemblyLocation.DirectoryName!, config.UiCompact,
+                profileMemory ? sample => Plugin.Log.Information("[DPS UI memory] atlas language={Language} {Atlas}", language, sample) : null);
             appliedLanguage = language;
+            appliedCompact = config.UiCompact;
             checkedFontGeneration = -1;
             fontIssueLogged = false;
+            ProfileMemory("atlas requested");
         }
         var accent = config.UiAccentRgb & 0xFFFFFF;
         if (theme is null || accent != appliedAccent)
@@ -66,23 +78,30 @@ internal sealed class DpsAppearance : IDisposable
 
     internal void Draw()
     {
-        Apply();
-        if (!plugin.WindowSystem.Windows.Any(window => window.IsOpen)) return;
-        using var language = text.Enter();
-        using var colours = MaterialTheme.Push(theme, ImGuiHelpers.GlobalScale, MaterialStyleMode.ColorsOnly);
-        if (!fonts.Ready)
+        if (!plugin.WindowSystem.Windows.Any(window => window.IsOpen))
         {
-            if (!fontIssueLogged && fonts.LoadException is { } error)
-            { Plugin.Log.Error(error, "[DPS] Required UI fonts failed to load."); fontIssueLogged = true; }
-            DrawFontStatus(fonts.LoadException is null);
+            if (fonts is not null)
+                ReleaseWindowResources("windows closed");
             return;
         }
-        if (checkedFontGeneration != fonts.Generation)
+
+        Apply();
+        var activeFonts = fonts!;
+        using var language = text.Enter();
+        using var colours = MaterialTheme.Push(theme, ImGuiHelpers.GlobalScale, MaterialStyleMode.ColorsOnly);
+        if (!activeFonts.Ready)
+        {
+            if (!fontIssueLogged && activeFonts.LoadException is { } error)
+            { Plugin.Log.Error(error, "[DPS] Required UI fonts failed to load."); fontIssueLogged = true; }
+            DrawFontStatus(activeFonts.LoadException is null);
+            return;
+        }
+        if (checkedFontGeneration != activeFonts.Generation)
         {
             try
             {
-                var generation = fonts.Generation;
-                fonts.CheckGlyphs(text.RequiredText);
+                var generation = activeFonts.Generation;
+                activeFonts.CheckGlyphs(text.RequiredText);
                 checkedFontGeneration = generation;
             }
             catch (Exception error)
@@ -91,9 +110,9 @@ internal sealed class DpsAppearance : IDisposable
                 DrawFontStatus(false); return;
             }
         }
-        if (!fonts.Ready || checkedFontGeneration != fonts.Generation)
+        if (!activeFonts.Ready || checkedFontGeneration != activeFonts.Generation)
         {
-            DrawFontStatus(fonts.LoadException is null);
+            DrawFontStatus(activeFonts.LoadException is null);
             return;
         }
         using var geometry = new MaterialStyleScope();
@@ -106,10 +125,11 @@ internal sealed class DpsAppearance : IDisposable
         geometry.Style(ImGuiStyleVar.FrameRounding, 4 * scale);
         geometry.Style(ImGuiStyleVar.ChildRounding, 4 * scale);
         geometry.Style(ImGuiStyleVar.FrameBorderSize, scale);
-        using var body = fonts.Push(UiFontRole.Body);
+        using var body = activeFonts.Push(UiFontRole.Body);
         foreach (var chrome in titlebars.Values) chrome.Actions.RefreshVisibility();
         plugin.WindowSystem.Draw();
         var status = plugin.Configuration.UiShowTitlebarStatus ? TitlebarStatus() : (MaterialTitlebarStatus?)null;
+        icon ??= Plugin.TextureProvider.GetFromManifestResource(typeof(Plugin).Assembly, "DPS.images.icon.png");
         var texture = icon.GetWrapOrDefault();
         foreach (var (window, chrome) in titlebars)
         {
@@ -253,5 +273,25 @@ internal sealed class DpsAppearance : IDisposable
         if (changed.AccentChanged || changed.LanguageChanged) config.Save();
     }
 
-    public void Dispose() { fonts?.Dispose(); text?.Dispose(); }
+    internal void ProfileMemory(string stage)
+    {
+        if (profileMemory)
+            Plugin.Log.Information("[DPS UI memory] {Stage} language={Language} fontHandles={Count} {Memory}",
+                stage, appliedLanguage.Length == 0 ? plugin.Configuration.UiLanguage : appliedLanguage,
+                fonts?.Count ?? 0, MaterialUiResourceDiagnostics.ProcessMemory());
+    }
+
+    private void ReleaseWindowResources(string stage)
+    {
+        fonts?.Dispose();
+        fonts = null;
+        text?.Dispose();
+        text = null!;
+        languages = null!;
+        icon = null;
+        appliedLanguage = string.Empty;
+        ProfileMemory(stage);
+    }
+
+    public void Dispose() => ReleaseWindowResources("plugin disposed");
 }

@@ -1,3 +1,8 @@
+2026-11-28 - 2.0.0.11
+
+- Updated UI memory usage. DPS loads its fonts when a window opens and releases them after the last window closes. Rendering controls and hotkeys continue to work with the windows closed.
+- Reduced font atlas inputs while retaining all nine languages.
+
 2026-11-27 - 2.0.0.10
 
 - Fixed UI font loading under Wine. DPS uses the bundled Selawik fonts from its install folder.

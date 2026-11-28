@@ -122,6 +122,7 @@ public sealed class Plugin : IDalamudPlugin
         SetupDtrBar();
         DisplayRecoveryService.LogStartupConfig(Configuration);
         UpdateDtrBar();
+        Appearance.ProfileMemory("plugin initialized");
         Log.Information("[DPS] Plugin loaded. Build marker: devhub-I560-titlebars-20261014-01.");
     }
 
