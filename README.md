@@ -36,7 +36,7 @@ Custom Resolution's embedded settings remain owned by that provider.
 4. Open **Hotkeys** and select **Set Up All Off Hotkey**. This safety binding restores rendering and visible actors.
 5. Open **Window XY** and select **Set Up Window Position** to detect the FFXIV window, enter an exact X/Y (including negative monitor coordinates), apply it, verify the readback, and choose whether to save position/display auto-load.
 
-The existing hotkey table remains available for foreground, background, crowd, All Off, and saved window-plus-size bindings. The existing Window XY editors and save/load/reset controls remain available for direct use.
+The hotkey table includes **Window + Size Load**. With FFXIV set to Windowed, press it once to load the saved size and position, again for borderless fullscreen on the current monitor, and again to return to the saved placement. The **Window XY** tab shows both placements and has expandable position, size, and saved-monitor editors.
 
 Open **Resolution**, select **XA Slave** or **Custom Resolution**, and install the selected provider if needed. XA Slave has its own scale and enable/disable buttons. Its toggle follows successful DPS requests in the current session; changes made directly in XA Slave are not reflected in that toggle state.
 

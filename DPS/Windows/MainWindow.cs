@@ -89,7 +89,7 @@ public sealed class MainWindow : Window
             MinimumSize = new Vector2(560f, 390f),
             MaximumSize = new Vector2(2280f, 1800f),
         };
-        Size = new Vector2(994f, 920f);
+        Size = new Vector2(760f, 640f);
         SizeCondition = ImGuiCond.FirstUseEver;
         plugin.Appearance.Register(this);
     }
@@ -218,39 +218,6 @@ public sealed class MainWindow : Window
     private void DrawTopBar()
     {
         var cfg = plugin.Configuration;
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0";
-
-        var scale = MaterialTheme.Metrics.Scale;
-        var origin = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
-        var right = origin.X + width;
-        var brandSize = cfg.UiCompact ? 66 : 82;
-        DpsPresentation.Brand(origin + new Vector2(4, 9) * scale, brandSize * scale);
-        ImGui.SetCursorScreenPos(origin + new Vector2(brandSize + 20, 6) * scale);
-        ImGui.BeginGroup();
-        using (UiText.Font(plugin.Appearance.TitleFontRole))
-            UiGui.TextUnformatted(PluginInfo.DisplayName);
-        var titleRight = ImGui.GetItemRectMax().X;
-        var selectorFits = right - titleRight >= 286 * scale;
-        var subtitleRight = selectorFits ? right - 286 * scale : right;
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + Math.Max(1, subtitleRight - ImGui.GetCursorScreenPos().X));
-        ImGui.TextColored(MaterialTheme.Current.Colors.OnSurfaceVariant, UiText.T("Rendering and crowd control utility for a smoother experience."));
-        ImGui.PopTextWrapPos();
-        UiGui.TextDisabled("DPS v" + version);
-        ImGui.EndGroup();
-        var titleBottom = ImGui.GetItemRectMax().Y;
-        ImGui.SetCursorScreenPos(selectorFits ? new(right - 276 * scale, origin.Y + 8 * scale)
-            : new(origin.X, Math.Max(titleBottom + 10 * scale, origin.Y + (brandSize + 12) * scale)));
-        ImGui.BeginGroup();
-        UiHelpers.LinkButton("Ko-fi", PluginInfo.SupportUrl, "Open Ko-fi support page.");
-        ButtonFlow("Discord", 70);
-        UiHelpers.LinkButton("Discord", PluginInfo.DiscordUrl, "Open Discord community link.");
-        ButtonFlow("Close", 58);
-        if (UiHelpers.SmallButton("Close", "Close this window.")) IsOpen = false;
-        ImGui.EndGroup();
-        var headerBottom = Math.Max(titleBottom, ImGui.GetItemRectMax().Y);
-        ImGui.SetCursorScreenPos(new(origin.X, Math.Max(origin.Y + DpsPresentation.HeaderHeight * scale, headerBottom + 12 * scale)));
-
         using var actions = UiText.Font(UiFontRole.Action);
         ImGui.PushStyleColor(ImGuiCol.Button, cfg.PluginEnabled ? new Vector4(.48f, .12f, .24f, 1) : MaterialTheme.Current.Colors.PrimaryContainer);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, cfg.PluginEnabled ? new Vector4(.59f, .15f, .29f, 1) : MaterialTheme.Current.Colors.Primary);
@@ -290,7 +257,6 @@ public sealed class MainWindow : Window
             plugin.OpenAdvancedUi();
         using (UiText.Font(UiFontRole.Body))
         {
-            ImGui.Spacing();
             DpsPresentation.Panel(() =>
             {
                 UiHelpers.StatusPill("Plugin", cfg.PluginEnabled,filled:false);
@@ -333,7 +299,6 @@ public sealed class MainWindow : Window
             {
                 using (UiText.Font(UiFontRole.PluginName)) UiGui.Text("Foreground");
                 UiGui.TextColored(MaterialTheme.Current.Colors.OnSurfaceVariant, "No-render while the game window is in focus.");
-                ImGui.Spacing();
                 UiHelpers.HotkeyStatus("Hotkey", cfg.ForegroundToggleHotkey);
                 UiHelpers.ForegroundRenderOffCheckbox(plugin, "main render tab");
                 DrawForegroundNoRenderModeSelector();
@@ -346,14 +311,13 @@ public sealed class MainWindow : Window
                     UiHelpers.WarningStrip("Mutual exclusion failed: both render modes are enabled.", danger: true);
                 else
                     UiHelpers.StatusPill("Mutual exclusion", "OK", UiHelpers.Good);
-            }, originalIdRoot, cfg.UiCompact ? 314 : 378);
+            }, originalIdRoot);
 
             ImGui.TableNextColumn();
             DpsPresentation.Panel(() =>
             {
                 using (UiText.Font(UiFontRole.PluginName)) UiGui.Text("Background");
                 UiGui.TextColored(MaterialTheme.Current.Colors.OnSurfaceVariant, "No-render while the game window is unfocused.");
-                ImGui.Spacing();
                 UiHelpers.HotkeyStatus("Hotkey", cfg.BackgroundToggleHotkey);
                 var backgroundEnabled = cfg.BackgroundNoRenderEnabled;
                 if (UiGui.Checkbox("Background no-render", ref backgroundEnabled, "Enable background no-render"))
@@ -384,7 +348,7 @@ public sealed class MainWindow : Window
                     plugin.BackgroundRenderGateService.IsBackgroundNoRenderActive?UiHelpers.Good:UiHelpers.Warn);
                 UiHelpers.StatusPill("Transition", !plugin.BackgroundRenderGateService.TransitionBypassActive, "NORMAL", "BYPASS");
                 UiHelpers.Wrapped(plugin.BackgroundRenderGateService.Status);
-            }, originalIdRoot, cfg.UiCompact ? 314 : 378);
+            }, originalIdRoot);
             ImGui.EndTable();
         }
 
@@ -950,60 +914,52 @@ public sealed class MainWindow : Window
         var cfg = plugin.Configuration;
         var hasCurrent = plugin.WindowPlacementService.TryReadCurrentPlacement(out var current, out var currentStatus);
 
-        UiHelpers.SectionHeader("Guided Setup");
-        UiHelpers.Wrapped("Move the FFXIV window to an exact X/Y position, verify the result, and choose whether to save it for position/display auto-load. This setup never resizes the window.");
+        var saved = cfg.WindowPlacement;
+        if (ImGui.BeginTable("##DpsWindowSummary", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+        {
+            DrawInfoRow("Current Game Window", hasCurrent
+                ? FormatWindowSummary(current.X, current.Y, current.Width, current.Height)
+                : currentStatus);
+            DrawInfoRow("Saved Window", saved != null
+                ? FormatWindowSummary(saved.X, saved.Y, saved.Width, saved.Height)
+                : "No saved game window placement/size.");
+            ImGui.EndTable();
+        }
+
         if (UiHelpers.CompactButton("Set Up Window Position", 184f, "Open the guided X/Y window position setup."))
             OpenWindowPositionSetupWizard();
 
-        UiHelpers.SectionHeader("Current Game Window");
-        if (hasCurrent)
+        if (hasCurrent && UiGui.CollapsingHeader("Position Editor"))
         {
+            var liveX = current.X;
+            var liveY = current.Y;
+            DrawWindowScalarEditor("X", ref liveX, target => plugin.MoveGameWindow(target, liveY, "main window xy position editor"), positiveOnly: false);
+            DrawWindowScalarEditor("Y", ref liveY, target => plugin.MoveGameWindow(liveX, target, "main window xy position editor"), positiveOnly: false);
+
             if (ImGui.BeginTable("##DpsCurrentGameWindowPlacement", 2, ImGuiTableFlags.SizingStretchProp))
             {
-                DrawInfoRow("X", current.X.ToString(UiText.Current.Culture));
-                DrawInfoRow("Y", current.Y.ToString(UiText.Current.Culture));
-                DrawInfoRow("Width", current.Width.ToString(UiText.Current.Culture));
-                DrawInfoRow("Height", current.Height.ToString(UiText.Current.Culture));
                 DrawInfoRow("Monitor", WindowPlacementService.FormatMonitor(current.MonitorDeviceName));
                 DrawInfoRow("Monitor bounds", WindowPlacementService.FormatBounds(current.MonitorLeft, current.MonitorTop, current.MonitorRight, current.MonitorBottom));
                 ImGui.EndTable();
             }
         }
-        else
-        {
-            UiHelpers.WarningStrip(currentStatus);
-        }
 
-        if (hasCurrent)
+        if (hasCurrent && UiGui.CollapsingHeader("Size Editor"))
         {
-            var liveX = current.X;
-            var liveY = current.Y;
             var liveWidth = Math.Max(1, current.Width);
             var liveHeight = Math.Max(1, current.Height);
-
-            UiHelpers.SectionHeader("Position Editor");
-            DrawWindowScalarEditor("X", ref liveX, target => plugin.MoveGameWindow(target, liveY, "main window xy position editor"), positiveOnly: false);
-            DrawWindowScalarEditor("Y", ref liveY, target => plugin.MoveGameWindow(liveX, target, "main window xy position editor"), positiveOnly: false);
-
-            UiHelpers.SectionHeader("Size Editor");
             DrawWindowScalarEditor("Width", ref liveWidth, target => plugin.ResizeGameWindow(target, liveHeight, "main window xy size editor"), positiveOnly: true);
             DrawWindowScalarEditor("Height", ref liveHeight, target => plugin.ResizeGameWindow(liveWidth, target, "main window xy size editor"), positiveOnly: true);
         }
 
-        UiHelpers.SectionHeader("Saved Window");
-        var saved = cfg.WindowPlacement;
         if (saved == null)
         {
             savedMonitorDeviceNameEditing = false;
             savedMonitorDeviceNameDraft = string.Empty;
-            UiGui.TextDisabled("No saved game window placement/size.");
         }
-        else if (ImGui.BeginTable("##DpsSavedGameWindowPlacement", 2, ImGuiTableFlags.SizingStretchProp))
+        else if (UiGui.CollapsingHeader("Saved Window") &&
+                 ImGui.BeginTable("##DpsSavedGameWindowPlacement", 2, ImGuiTableFlags.SizingStretchProp))
         {
-            DrawInfoRow("X", saved.X.ToString(UiText.Current.Culture));
-            DrawInfoRow("Y", saved.Y.ToString(UiText.Current.Culture));
-            DrawInfoRow("Width", FormatSavedWindowDimension(saved.Width));
-            DrawInfoRow("Height", FormatSavedWindowDimension(saved.Height));
             DrawSavedMonitorEditor(saved);
             DrawInfoRow("Monitor bounds", WindowPlacementService.FormatBounds(saved.MonitorLeft, saved.MonitorTop, saved.MonitorRight, saved.MonitorBottom));
             DrawInfoRow("Saved UTC", saved.SavedUtc == default ? "unknown" : saved.SavedUtc.ToString("g", UiText.Current.Culture));
@@ -1338,8 +1294,14 @@ public sealed class MainWindow : Window
         return true;
     }
 
-    private static string FormatSavedWindowDimension(int value)
-        => value > 0 ? value.ToString(UiText.Current.Culture) : "unknown";
+    private static string FormatWindowSummary(int x, int y, int width, int height)
+    {
+        var culture = UiText.Current.Culture;
+        var size = width > 0 && height > 0
+            ? string.Create(culture, $"{width} x {height}")
+            : UiText.T("unknown");
+        return string.Create(culture, $"{x}, {y}  |  {size}");
+    }
 
     private void DrawDiagnosticsTab()
     {
@@ -1411,8 +1373,14 @@ public sealed class MainWindow : Window
         DrawRenderTrimCredits();
 
         UiHelpers.SectionHeader("Version");
-        UiGui.TextUnformatted($"{PluginInfo.DisplayName} {version}");
-        UiGui.TextUnformatted(PluginInfo.Summary);
+        var scale = MaterialTheme.Metrics.Scale;
+        const float brandSize = 34;
+        DpsPresentation.Brand(ImGui.GetCursorScreenPos(), brandSize * scale);
+        ImGui.Dummy(new Vector2(brandSize) * scale);
+        ImGui.SameLine();
+        using (UiText.Font(plugin.Appearance.TitleFontRole))
+            UiGui.TextUnformatted($"{PluginInfo.DisplayName} {version}");
+        UiGui.TextWrapped(PluginInfo.Summary);
 
         UiHelpers.SectionHeader("Commands");
         UiGui.TextUnformatted("/dps");
@@ -1433,10 +1401,6 @@ public sealed class MainWindow : Window
     private void DrawDtrTab()
     {
         DrawDtrDisplaySection();
-
-        ImGui.Spacing();
-        ImGui.Separator();
-
         DrawDtrClickActionsSection();
     }
 
@@ -1485,11 +1449,11 @@ public sealed class MainWindow : Window
             SaveAndApply(updateDtr: true);
         }
 
-        UiHelpers.StatusPill("Plugin", cfg.PluginEnabled);
-        ImGui.SameLine();
-        UiHelpers.StatusPill("DTR", cfg.DtrBarEnabled);
-        ImGui.SameLine();
-        UiHelpers.StatusPill("Click", HasAnyDtrClickAction(cfg), "CONFIGURED", "NOOP");
+        UiHelpers.StatusPill("Plugin", cfg.PluginEnabled, filled: false);
+        UiHelpers.SameLineIfFits(95);
+        UiHelpers.StatusPill("DTR", cfg.DtrBarEnabled, filled: false);
+        UiHelpers.SameLineIfFits(150);
+        UiHelpers.StatusPill("Click", HasAnyDtrClickAction(cfg), "CONFIGURED", "NOOP", filled: false);
         UiHelpers.Wrapped(UiText.F("Preview: {0}", DtrPreviewText(cfg)));
         UiHelpers.Wrapped(UiText.F("Tooltip: {0} {1}. {2}", PluginInfo.DisplayName, cfg.PluginEnabled ? "On" : "Off", plugin.GetDtrClickActionSummary()));
     }

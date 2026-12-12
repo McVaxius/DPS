@@ -32,7 +32,7 @@ internal static class UiHelpers
         var width=MaterialLayout.FitNextItemWidth(filled?-1:0,filled?2*padding+2*dot+gap+ImGui.GetFontSize():natural);
         var wrap=filled?Math.Max(ImGui.GetFontSize(),width-2*padding-2*dot-gap):0;
         if(filled)textSize=ImGui.CalcTextSize(translated,false,wrap);
-        var height=Math.Max((filled?(compact?34:44):(compact?22:24))*s,textSize.Y+(filled?12*s:0));
+        var height=Math.Max((filled?(compact?28:34):(compact?18:22))*s,textSize.Y+(filled?8*s:0));
         var min=ImGui.GetCursorScreenPos();var max=min+new Vector2(width,height);
         var dl=ImGui.GetWindowDrawList();var c=MaterialTheme.Current.Colors;
         if(filled)
@@ -49,15 +49,14 @@ internal static class UiHelpers
 
     public static void StatusHeading()
     {
-        ImGui.Spacing();ImGui.Separator();ImGui.Spacing();
+        ImGui.Separator();
         using var font=UiText.Font(UiFontRole.BodyStrong);
         UiGui.TextUnformatted("Status");
     }
 
     public static void SectionHeader(string text)
     {
-        ImGui.Spacing();
-        using var font = UiText.Font(UiFontRole.PluginName);
+        using var font = UiText.Font(UiFontRole.BodyStrong);
         UiGui.TextColored(MaterialTheme.Current.Colors.OnSurface, text);
         ImGui.Separator();
     }

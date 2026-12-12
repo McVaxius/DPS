@@ -14,6 +14,12 @@ public sealed class WindowPlacementService
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private const int GwlStyle = -16;
+    private const int WindowFrameStyle = 0x00CF0000;
+    private BorderlessWindow? borderlessWindow;
+
+    internal bool IsBorderlessFullscreen => borderlessWindow.HasValue;
 
     public string Status { get; private set; } = "Window XY idle.";
 
@@ -110,6 +116,83 @@ public sealed class WindowPlacementService
         status = $"Saved game window at X/Y {placement.X}, {placement.Y}, size {placement.Width}x{placement.Height} on {FormatMonitor(placement.MonitorDeviceName)}.";
         return true;
     }
+
+    internal bool TryEnterBorderlessFullscreen(out string status)
+    {
+        if (!TryResolveWindowHandle(out var windowHandle, out status) ||
+            !TryReadWindowRect(windowHandle, out var originalRect, out status))
+            return false;
+
+        var monitorHandle = MonitorFromWindow(windowHandle, MonitorDefaultToNearest);
+        if (!TryReadMonitor(monitorHandle, out var monitor, out status))
+            return false;
+
+        var style = GetWindowLong(windowHandle, GwlStyle);
+        if ((style & WindowFrameStyle) == 0)
+        {
+            status = "Borderless fullscreen requires a framed game window.";
+            return false;
+        }
+
+        if (!TrySetWindowStyle(windowHandle, style & ~WindowFrameStyle, out status))
+            return false;
+
+        borderlessWindow = new(windowHandle, style & WindowFrameStyle, originalRect);
+        if (!TrySetWindowFrame(windowHandle, monitor.Bounds, out status))
+        {
+            if (!TryExitBorderlessFullscreen(out var restoreStatus))
+                status += $" {restoreStatus}";
+            return false;
+        }
+
+        status = $"Borderless fullscreen on {FormatMonitor(monitor.DeviceName)}.";
+        return true;
+    }
+
+    internal bool TryExitBorderlessFullscreen(out string status)
+    {
+        status = "Windowed frame restored.";
+        if (borderlessWindow is not { } original)
+            return true;
+
+        if (IsWindow(original.Handle))
+        {
+            var style = GetWindowLong(original.Handle, GwlStyle);
+            if (!TrySetWindowStyle(original.Handle, (style & ~WindowFrameStyle) | original.FrameStyle, out status) ||
+                !TrySetWindowFrame(original.Handle, original.Bounds, out status))
+                return false;
+        }
+
+        borderlessWindow = null;
+        return true;
+    }
+
+    private static bool TrySetWindowStyle(nint windowHandle, int style, out string status)
+    {
+        if (SetWindowLong(windowHandle, GwlStyle, style) == 0 && Marshal.GetLastWin32Error() != 0)
+        {
+            status = LastWin32Error("SetWindowLong");
+            return false;
+        }
+
+        status = string.Empty;
+        return true;
+    }
+
+    private static bool TrySetWindowFrame(nint windowHandle, Rect bounds, out string status)
+    {
+        if (!SetWindowPos(windowHandle, nint.Zero, bounds.Left, bounds.Top,
+                bounds.Right - bounds.Left, bounds.Bottom - bounds.Top, SwpNoZOrder | SwpNoActivate | SwpFrameChanged))
+        {
+            status = LastWin32Error("SetWindowPos");
+            return false;
+        }
+
+        status = string.Empty;
+        return true;
+    }
+
+    private readonly record struct BorderlessWindow(nint Handle, int FrameStyle, Rect Bounds);
 
     public bool TryMove(int x, int y, out string status)
     {
@@ -807,6 +890,12 @@ public sealed class WindowPlacementService
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(nint windowHandle, out Rect rect);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static extern int GetWindowLong(nint windowHandle, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static extern int SetWindowLong(nint windowHandle, int index, int value);
 
     [DllImport("user32.dll")]
     private static extern nint MonitorFromWindow(nint windowHandle, uint flags);

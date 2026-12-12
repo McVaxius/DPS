@@ -1,3 +1,8 @@
+2026-12-12 - 2.0.0.12
+
+- Updated all DPS tabs with tighter controls and compact rows. Window XY shows current and saved size and position together.
+- Updated the Window + Size Load hotkey. The first press loads the saved window, and further presses alternate between borderless fullscreen on the current monitor and the saved window.
+
 2026-11-28 - 2.0.0.11
 
 - Updated UI memory usage. DPS loads its fonts when a window opens and releases them after the last window closes. Rendering controls and hotkeys continue to work with the windows closed.

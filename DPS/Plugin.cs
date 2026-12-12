@@ -1,5 +1,6 @@
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Keys;
+using Dalamud.Game.Config;
 using Dalamud.Game.Command;
 using Dalamud.Game.Gui.Dtr;
 using Dalamud.Game.Text.SeStringHandling;
@@ -43,6 +44,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameInteropProvider GameInteropProvider { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
 
     public static Plugin PluginInstance { get; private set; } = null!;
@@ -73,6 +75,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool crowdHotkeyDown;
     private bool allOffHotkeyDown;
     private bool windowPlacementAndSizeLoadHotkeyDown;
+    private bool windowPlacementLoadedByHotkey;
     private bool resolutionToggleHotkeyDown;
     private bool renderTrimMasterHotkeyDown;
     private bool renderTrimRevertHotkeyDown;
@@ -249,6 +252,8 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         Framework.Update -= OnFrameworkUpdate;
+        if (!WindowPlacementService.TryExitBorderlessFullscreen(out var windowStatus))
+            Log.Warning("[DPS] Could not restore windowed mode on unload: {Status}", windowStatus);
         BackgroundRenderGateService.NormalRenderFrame = null;
         RenderTrimService.Dispose();
         ResetBackgroundRecoveryState("Automatic recovery pulse cancelled on unload.");
@@ -1308,13 +1313,47 @@ public sealed class Plugin : IDalamudPlugin
         TickHotkey(Configuration.BackgroundToggleHotkey, ref backgroundHotkeyDown, ToggleBackgroundNoRenderHotkey, inputCaptured);
         TickHotkey(Configuration.CrowdToggleHotkey, ref crowdHotkeyDown, ToggleCrowdSuppressionHotkey, inputCaptured);
         TickHotkey(Configuration.AllOffHotkey, ref allOffHotkeyDown, () => AllOff("all off hotkey"), inputCaptured);
-        TickHotkey(Configuration.WindowPlacementAndSizeLoadHotkey, ref windowPlacementAndSizeLoadHotkeyDown, () => LoadSavedWindowPlacementAndSize("window + size load hotkey"), inputCaptured);
+        TickHotkey(Configuration.WindowPlacementAndSizeLoadHotkey, ref windowPlacementAndSizeLoadHotkeyDown, ToggleWindowPlacementHotkey, inputCaptured);
         TickHotkey(Configuration.ResolutionToggleHotkey, ref resolutionToggleHotkeyDown, ResolutionScalingService.Toggle, inputCaptured);
         var trims = Configuration.RenderTrim;
         TickHotkey(trims.MasterHotkey, ref renderTrimMasterHotkeyDown, () => RenderTrimService.SetMaster(!RenderTrimService.MasterRequested), inputCaptured);
         TickHotkey(trims.RevertAllHotkey, ref renderTrimRevertHotkeyDown, () => RenderTrimService.RevertAll(), inputCaptured);
         for (var index = 0; index < Services.RenderTrimService.Controls.Count; index++)
             TickHotkey(trims.GetHotkey(Services.RenderTrimService.Controls[index].Option), ref renderTrimHotkeyDown[index], renderTrimHotkeyActions[index], inputCaptured);
+    }
+
+    private void ToggleWindowPlacementHotkey()
+    {
+        const string source = "window + size load hotkey";
+        if (WindowPlacementService.IsBorderlessFullscreen)
+        {
+            if (!WindowPlacementService.TryExitBorderlessFullscreen(out var restoreStatus))
+            {
+                WindowPlacementService.SetStatus(restoreStatus);
+                Log.Warning("[DPS] Could not restore windowed mode: {Status}", restoreStatus);
+                return;
+            }
+
+            windowPlacementLoadedByHotkey = false;
+        }
+
+        if (!windowPlacementLoadedByHotkey)
+        {
+            windowPlacementLoadedByHotkey = LoadSavedWindowPlacementAndSize(source);
+            return;
+        }
+
+        // ScreenMode 0 is the game's windowed mode. DPS changes only the window frame.
+        if (!GameConfig.TryGet(SystemConfigOption.ScreenMode, out uint screenMode) || screenMode != 0)
+        {
+            WindowPlacementService.SetStatus("Set FFXIV to Windowed to use the borderless fullscreen hotkey.");
+            return;
+        }
+
+        var entered = WindowPlacementService.TryEnterBorderlessFullscreen(out var status);
+        WindowPlacementService.SetStatus(status);
+        if (!entered)
+            Log.Warning("[DPS] Could not enter borderless fullscreen: {Status}", status);
     }
 
     private void TickHotkey(HotkeyBinding binding, ref bool wasDown, Action action, bool inputCaptured)

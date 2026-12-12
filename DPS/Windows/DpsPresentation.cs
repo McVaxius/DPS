@@ -13,9 +13,8 @@ internal static class DpsPresentation
     internal static readonly float[] FontSizes = [16, 16, 32, 22, 18, 28];
     internal static float AtlasHeight(UiFontRole role) => FontSizes[(int)role] * 4 / 3;
     internal static bool Compact => MaterialTheme.Current.Density == MaterialDensity.Compact;
-    internal static float HeaderHeight => Compact ? 84 : 108;
-    internal static float Gap => Compact ? 10 : 14;
-    internal static float ControlHeight => Compact ? 36 : 44;
+    internal static float Gap => Compact ? 3 : 5;
+    internal static float ControlHeight => Compact ? 28 : 34;
     internal static Vector4 Rgb(uint rgb) => new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1);
 
     internal static MaterialTheme Theme(uint accent)
@@ -66,7 +65,7 @@ internal static class DpsPresentation
         var s = MaterialTheme.Metrics.Scale;
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
-        var padding = (inset ?? new Vector2(Compact ? 14 : 20, Compact ? 12 : 16)) * s;
+        var padding = (inset ?? new Vector2(Compact ? 8 : 12, Compact ? 5 : 8)) * s;
         var dl = ImGui.GetWindowDrawList();
         dl.ChannelsSplit(2);
         try

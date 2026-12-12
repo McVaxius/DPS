@@ -118,10 +118,10 @@ internal sealed class DpsAppearance : IDisposable
         using var geometry = new MaterialStyleScope();
         var compact = plugin.Configuration.UiCompact;
         var scale = ImGuiHelpers.GlobalScale;
-        geometry.Style(ImGuiStyleVar.WindowPadding, new Vector2(compact ? 10 : 14) * scale);
-        geometry.Style(ImGuiStyleVar.FramePadding, new Vector2(compact ? 6 : 8, compact ? 3 : 5) * scale);
-        geometry.Style(ImGuiStyleVar.ItemSpacing, new Vector2(compact ? 6 : 10, compact ? 4 : 6) * scale);
-        geometry.Style(ImGuiStyleVar.CellPadding, new Vector2(compact ? 6 : 10, compact ? 4 : 6) * scale);
+        geometry.Style(ImGuiStyleVar.WindowPadding, new Vector2(compact ? 7 : 10) * scale);
+        geometry.Style(ImGuiStyleVar.FramePadding, new Vector2(compact ? 6 : 8, compact ? 2 : 3) * scale);
+        geometry.Style(ImGuiStyleVar.ItemSpacing, new Vector2(compact ? 5 : 8, compact ? 2 : 3) * scale);
+        geometry.Style(ImGuiStyleVar.CellPadding, new Vector2(compact ? 5 : 8, compact ? 2 : 3) * scale);
         geometry.Style(ImGuiStyleVar.FrameRounding, 4 * scale);
         geometry.Style(ImGuiStyleVar.ChildRounding, 4 * scale);
         geometry.Style(ImGuiStyleVar.FrameBorderSize, scale);
