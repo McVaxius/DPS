@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>Отрисовка включена</value></data>
   <data name="I560_10" xml:space="preserve"><value>Скрыто: {0}</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim запрошен: {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Отделять окна на одном мониторе</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Позволяет перемещать окна плагинов за пределы окна игры на активном рабочем столе. Требуются области просмотра Dalamud и оконный или безрамочный режим.</value></data>
 </root>

@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>Renderizado activado</value></data>
   <data name="I560_10" xml:space="preserve"><value>{0} ocultos</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim solicitado: {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Separar ventanas con un solo monitor</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Permite mover las ventanas de plugins fuera del juego en el escritorio activo. Requiere los viewports de Dalamud y el modo ventana o sin bordes.</value></data>
 </root>

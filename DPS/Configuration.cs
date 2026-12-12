@@ -87,6 +87,7 @@ public class Configuration : IPluginConfiguration
     public HotkeyBinding ResolutionToggleHotkey { get; set; } = new();
     public RenderTrimConfiguration RenderTrim { get; set; } = new();
     public bool CustomResolutionDefaultsApplied { get; set; }
+    public bool DetachWindowsOnOneMonitor { get; set; } = true;
     public bool WindowPlacementAutoLoadEnabled { get; set; }
     public bool WindowSizeAutoLoadEnabled { get; set; }
     public SavedWindowPlacement? WindowPlacement { get; set; }

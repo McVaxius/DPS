@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>描画オン</value></data>
   <data name="I560_10" xml:space="preserve"><value>非表示: {0}</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim の要求: {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>モニターが1台でもウィンドウを分離</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>アクティブなデスクトップでプラグインウィンドウをゲーム画面の外に移動できます。Dalamudのビューポートとウィンドウモードまたはボーダーレスモードが必要です。</value></data>
 </root>

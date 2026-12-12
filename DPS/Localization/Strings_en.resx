@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>Rendering on</value></data>
   <data name="I560_10" xml:space="preserve"><value>{0} hidden</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim requested: {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Detach windows on one monitor</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Allow plugin windows outside the game window on the active desktop. Requires Dalamud viewports and windowed or borderless mode.</value></data>
 </root>

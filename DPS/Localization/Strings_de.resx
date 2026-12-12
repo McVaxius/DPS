@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>Rendering an</value></data>
   <data name="I560_10" xml:space="preserve"><value>{0} ausgeblendet</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim angefordert: {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Fenster bei einem Monitor ablösen</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Plugin-Fenster dürfen auf dem aktiven Desktop außerhalb des Spielfensters liegen. Erfordert Dalamud-Viewports und den Fenstermodus oder den randlosen Modus.</value></data>
 </root>

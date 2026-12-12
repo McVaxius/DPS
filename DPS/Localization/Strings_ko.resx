@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>렌더링 켜짐</value></data>
   <data name="I560_10" xml:space="preserve"><value>{0}개 숨김</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim 요청: {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>모니터 한 대에서도 창 분리</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>활성 데스크톱에서 플러그인 창을 게임 창 밖으로 옮길 수 있습니다. Dalamud 뷰포트와 창 모드 또는 테두리 없는 창 모드가 필요합니다.</value></data>
 </root>

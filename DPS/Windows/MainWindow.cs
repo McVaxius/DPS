@@ -966,6 +966,14 @@ public sealed class MainWindow : Window
             ImGui.EndTable();
         }
 
+        var detachWindows = cfg.DetachWindowsOnOneMonitor;
+        if (UiGui.Checkbox("Detach windows on one monitor", ref detachWindows))
+        {
+            cfg.DetachWindowsOnOneMonitor = detachWindows;
+            cfg.Save();
+        }
+        UiHelpers.Tooltip("Allow plugin windows outside the game window on the active desktop. Requires Dalamud viewports and windowed or borderless mode.");
+
         UiHelpers.SectionHeader("Load");
         var autoLoad = cfg.WindowPlacementAutoLoadEnabled;
         if (UiGui.Checkbox("Load saved window position + display on client load", ref autoLoad))

@@ -1,3 +1,7 @@
+2026-12-12 - 2.0.0.13
+
+- Added **Detach windows on one monitor** under **Window XY**, enabled by default. Plugin windows can move outside the game window when Dalamud viewports are enabled and the game is windowed or borderless.
+
 2026-12-12 - 2.0.0.12
 
 - Updated all DPS tabs with tighter controls and compact rows. Window XY shows current and saved size and position together.

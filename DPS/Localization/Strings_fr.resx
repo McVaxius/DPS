@@ -657,4 +657,6 @@
   <data name="I560_9" xml:space="preserve"><value>Rendu activé</value></data>
   <data name="I560_10" xml:space="preserve"><value>{0} masqués</value></data>
   <data name="I560_11" xml:space="preserve"><value>RenderTrim demandé : {0}</value></data>
+  <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Détacher les fenêtres sur un seul écran</value></data>
+  <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Autorise les fenêtres de plugins hors de la fenêtre du jeu sur le bureau actif. Nécessite les viewports de Dalamud et le mode fenêtré ou sans bordure.</value></data>
 </root>
