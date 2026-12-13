@@ -1,3 +1,8 @@
+2026-12-13 - 3.0.0.1
+
+- Native menus and tooltips follow their detached windows.
+- The detached Map keeps tracking its resize grip when the pointer leaves the window.
+
 2026-12-13 - 3.0.0.0
 
 - Added the FNW tab and a configurable Toggle FNW hotkey. FNW starts off and can detach individual on-screen game windows or all open game windows. Saving addon selections is enabled by default.

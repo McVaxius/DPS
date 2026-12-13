@@ -60,6 +60,10 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         internal Texture* Texture;
         internal IntRectangle Bounds;
         internal IntRectangle CapturedBounds;
+        internal NativeWindow? PopupOwner;
+        internal Vector2 DesktopPosition;
+        internal uint DesktopViewportId;
+        internal bool IsTooltip;
         internal bool InvalidRange;
         internal bool UsesMask;
         internal bool Closed;
@@ -217,8 +221,11 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         }
     }
 
+    private static bool CanDraw(AtkUnitBase* addon)
+        => addon != null && addon->IsReady && addon->IsVisible && addon->RootNode != null;
+
     private static bool CanDetach(AtkUnitBase* addon)
-        => addon != null && addon->HostId == 0 && addon->IsReady && addon->IsVisible && addon->RootNode != null
+        => CanDraw(addon) && addon->HostId == 0
             && addon->WindowHeaderCollisionNode != null && addon->WindowNode != null && addon->WindowNode->Component != null;
 
     internal void Draw()
@@ -236,10 +243,14 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
 
             TrimWindows();
             var mouse = ImGui.GetMousePos();
-            PointerInput? hovered = null;
+            NativeWindow? hovered = null;
             foreach (var window in windows.Values)
-                window.Presented = window.Captured && DrawWindow(window, mouse, ref hovered);
-            ReadPointer(hovered);
+                if (window.PopupOwner == null)
+                    window.Presented = window.Captured && DrawWindow(window, mouse, ref hovered);
+            foreach (var window in windows.Values)
+                if (window.PopupOwner is { } owner)
+                    window.Presented = window.Captured && IsPresented(owner) && DrawWindow(window, mouse, ref hovered);
+            ReadPointer(mouse, hovered);
         }
     }
 
@@ -296,45 +307,56 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         }
     }
 
-    private bool DrawWindow(NativeWindow window, Vector2 mouse, ref PointerInput? hovered)
+    private bool DrawWindow(NativeWindow window, Vector2 mouse, ref NativeWindow? hovered)
     {
-        var start = new Vector2(window.CapturedBounds.Left, window.CapturedBounds.Top);
+        var start = PositionOf(window.CapturedBounds);
         var size = SizeOf(window.CapturedBounds);
-        var windowClass = new ImGuiWindowClass(viewportFlagsOverrideSet: ImGuiViewportFlags.NoAutoMerge
+        var owner = window.PopupOwner;
+        var windowClass = new ImGuiWindowClass(parentViewportId: owner?.DesktopViewportId ?? 0,
+            viewportFlagsOverrideSet: ImGuiViewportFlags.NoAutoMerge
             | ImGuiViewportFlags.NoDecoration | ImGuiViewportFlags.NoFocusOnAppearing | ImGuiViewportFlags.NoFocusOnClick);
+        if (window.IsTooltip) windowClass.ViewportFlagsOverrideSet |= ImGuiViewportFlags.NoInputs;
         ImGui.SetNextWindowClass(new ImGuiWindowClassPtr(&windowClass));
-        ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + start, ImGuiCond.FirstUseEver);
-        if (movingWindow == window && ImGui.IsMousePosValid())
+        if (owner != null)
+            ImGui.SetNextWindowPos(owner.DesktopPosition + start - PositionOf(owner.CapturedBounds), ImGuiCond.Always);
+        else if (movingWindow == window && ImGui.IsMousePosValid())
             ImGui.SetNextWindowPos(mouse - dragOffset, ImGuiCond.Always);
+        else
+            ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + start, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSize(size);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
-        var visible = ImGui.Begin(window.Key, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowMinSize, Vector2.One);
+        var flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground
             | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
-            | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoScrollWithMouse);
+            | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoScrollWithMouse;
+        if (window.IsTooltip) flags |= ImGuiWindowFlags.NoInputs;
+        var visible = ImGui.Begin(window.Key, flags);
         try
         {
             var viewport = ImGui.GetWindowViewport();
             if (!visible || viewport.ID == ImGui.GetMainViewport().ID) return false;
 
             var position = ImGui.GetWindowPos();
+            window.DesktopPosition = position;
+            window.DesktopViewportId = viewport.ID;
             var textureSize = new Vector2(window.Texture->ActualWidth, window.Texture->ActualHeight);
             ImGui.GetWindowDrawList().AddImage(new ImTextureID((nint)window.Texture->D3D11ShaderResourceView),
                 position, position + size, Vector2.Zero, size / textureSize);
             var offset = mouse - position;
-            if (ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
+            if (!window.IsTooltip && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
                 && offset.X >= 0 && offset.X < size.X && offset.Y >= 0 && offset.Y < size.Y)
-                hovered = new(window, offset, 0, 0, 0, 0);
+                hovered = window;
             return true;
         }
         finally
         {
             ImGui.End();
-            ImGui.PopStyleVar(2);
+            ImGui.PopStyleVar(3);
         }
     }
 
-    private void ReadPointer(PointerInput? hovered)
+    private void ReadPointer(Vector2 mouse, NativeWindow? hovered)
     {
         if (movingWindow != null)
         {
@@ -342,14 +364,14 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             return;
         }
 
-        var owner = pressedWindow ?? hovered?.Window;
+        var owner = pressedWindow ?? hovered;
         if (owner == null)
         {
             pointer = null;
             return;
         }
 
-        var inside = hovered?.Window == owner;
+        var inside = hovered == owner;
         var held = MouseButtonFlags.None;
         var pressed = MouseButtonFlags.None;
         ReadButton(ImGuiMouseButton.Left, MouseButtonFlags.LBUTTON, inside, ref held, ref pressed);
@@ -359,7 +381,8 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         capturedButtons = (capturedButtons | pressed) & held;
         pressedWindow = capturedButtons != MouseButtonFlags.None ? owner : null;
         var wheel = inside ? Math.Sign(ImGui.GetIO().MouseWheel) : 0;
-        var position = inside ? hovered!.Value.Offset : new Vector2(short.MinValue);
+        // A native drag keeps receiving desktop motion and button-up outside its viewport.
+        var position = ImGui.IsMousePosValid() ? mouse - owner.DesktopPosition : new Vector2(short.MinValue);
         var sample = new PointerInput(owner, position, capturedButtons, pressed, released, wheel);
         pointer = inside || pressedWindow != null
             ? sample with { Pressed = MouseButtonFlags.None, Released = MouseButtonFlags.None, Wheel = 0 }
@@ -387,14 +410,22 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         {
             collecting = null;
             var addon = args.GetAddonPointer<AtkUnitBase>();
-            if (!listening || !viewportsEnabled || addon == null || !addon->IsReady || !addon->IsVisible
-                || (addon->HostId == 0 && !CanDetach(addon))) return;
+            if (!listening || !viewportsEnabled || !CanDraw(addon)) return;
 
             var module = RaptureAtkModule.Instance();
             if (module == null || module->AtkModule.AtkServer == null || module->AtkModule.AtkUnitManager == null) return;
             // The game gives tab bodies and inventory grids the ID of the window that hosts them.
-            var host = addon->HostId == 0 ? addon : module->AtkModule.AtkUnitManager->GetAddonById(addon->HostId);
-            if (!CanDetach(host)) return;
+            var manager = module->AtkModule.AtkUnitManager;
+            var host = addon->HostId == 0 ? addon : manager->GetAddonById(addon->HostId);
+            NativeWindow? popupOwner = null;
+            var isTooltip = false;
+            if (!CanDetach(host))
+            {
+                var ownerId = GetPopupOwnerId(addon, out isTooltip);
+                popupOwner = FindPopupOwner(manager, ownerId);
+                if (popupOwner == null) return;
+                host = addon;
+            }
             var address = (nint)host;
             windows.TryGetValue(address, out var window);
             if (window is { Closed: true } && window.Id != host->Id)
@@ -404,7 +435,7 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
                 window = null;
             }
             var name = window?.Name ?? (host == addon ? args.AddonName : host->NameString);
-            if ((!AllAddons && !selected.Contains(name)) || !UpdateRenderTarget()) return;
+            if ((!AllAddons && !selected.Contains(popupOwner?.Name ?? name)) || !UpdateRenderTarget()) return;
 
             var width = host->GetScaledWidth(true);
             var height = host->GetScaledHeight(true);
@@ -417,10 +448,50 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
                 windows.Add(address, window);
             }
             window.Closed = false;
+            window.PopupOwner = popupOwner;
+            window.IsTooltip = isTooltip;
             window.Bounds = bounds;
             commandServer = module->AtkModule.AtkServer;
             collecting = window;
         }
+    }
+
+    private static ushort GetPopupOwnerId(AtkUnitBase* addon, out bool isTooltip)
+    {
+        isTooltip = false;
+        if (addon->BlockedParentId != 0) return addon->BlockedParentId;
+        if (addon->ParentId != 0) return addon->ParentId;
+
+        var stage = AtkStage.Instance();
+        if (stage == null || stage->TooltipManager.ParentAddonId == 0) return 0;
+        var tooltip = &stage->TooltipManager;
+        var interfaces = tooltip->ManagedInterfaces;
+        for (var index = 0; index < interfaces.Length; index++)
+        {
+            if ((tooltip->TooltipType & (1 << index)) == 0) continue;
+            AtkManagedInterface* managed = interfaces[index];
+            if (managed == null || managed->VirtualTable == null || managed->VirtualTable->GetManagedUnitBase == null
+                || managed->GetManagedUnitBase() != addon) continue;
+            isTooltip = true;
+            return tooltip->ParentAddonId;
+        }
+        return 0;
+    }
+
+    private NativeWindow? FindPopupOwner(AtkUnitManager* manager, ushort ownerId)
+    {
+        // Hosted tab bodies and submenu chains share the top-level window's desktop offset.
+        for (var depth = 0; ownerId != 0 && depth < 8; depth++)
+        {
+            var addon = manager->GetAddonById(ownerId);
+            if (!CanDraw(addon)) break;
+            if (windows.TryGetValue((nint)addon, out var window) && window.Id == ownerId && IsPresented(window))
+                return window.PopupOwner ?? window;
+            if (CanDetach(addon)) break;
+
+            ownerId = addon->HostId != 0 ? addon->HostId : GetPopupOwnerId(addon, out _);
+        }
+        return null;
     }
 
     private void OnAddonClosed(AddonEvent phase, AddonArgs args)
@@ -727,9 +798,9 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
                 var bounds = routed.Window.CapturedBounds;
                 var size = SizeOf(bounds);
                 var inside = routed.Offset.X >= 0 && routed.Offset.Y >= 0 && routed.Offset.X < size.X && routed.Offset.Y < size.Y;
-                var x = inside ? (short)(bounds.Left + routed.Offset.X) : short.MinValue;
-                var y = inside ? (short)(bounds.Top + routed.Offset.Y) : short.MinValue;
-                if (inside && (routed.Pressed & MouseButtonFlags.LBUTTON) != 0)
+                var x = (short)Math.Clamp(bounds.Left + routed.Offset.X, short.MinValue, short.MaxValue);
+                var y = (short)Math.Clamp(bounds.Top + routed.Offset.Y, short.MinValue, short.MaxValue);
+                if (inside && routed.Window.PopupOwner == null && (routed.Pressed & MouseButtonFlags.LBUTTON) != 0)
                 {
                     var addon = (AtkUnitBase*)routed.Window.Address;
                     AddonCollision collision = default;
@@ -834,10 +905,13 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             && header->CheckCollisionAtCoords(x, y, false));
     }
 
-    private bool IsWanted(NativeWindow window) => AllAddons || selected.Contains(window.Name);
+    private bool IsWanted(NativeWindow window)
+        => (window.PopupOwner == null || !window.PopupOwner.Closed)
+            && (AllAddons || selected.Contains(window.PopupOwner?.Name ?? window.Name));
     private bool IsPresented(NativeWindow window)
         => window.Presented && !window.Closed && IsWanted(window)
             && windows.TryGetValue(window.Address, out var current) && current == window;
+    private static Vector2 PositionOf(IntRectangle bounds) => new(bounds.Left, bounds.Top);
     private static Vector2 SizeOf(IntRectangle bounds) => new(bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
 
     private void ClearPointer()
