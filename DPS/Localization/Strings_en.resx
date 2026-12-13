@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim requested: {0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Detach windows on one monitor</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Allow plugin windows outside the game window on the active desktop. Requires Dalamud viewports and windowed or borderless mode.</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>Enable Free Native Window</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>All addons</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>Save enabled addon settings</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>On-screen addons</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>Addons detach as they open.</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>Open a game window to add it here.</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>Enable Dalamud viewports and use windowed or borderless mode to detach windows.</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>Free Native Window is unavailable in this game build.</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>Borderless Fullscreen</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>Toggle FNW</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Duty Finder</value></data>
 </root>

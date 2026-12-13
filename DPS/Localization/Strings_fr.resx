@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim demandé : {0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Détacher les fenêtres sur un seul écran</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Autorise les fenêtres de plugins hors de la fenêtre du jeu sur le bureau actif. Nécessite les viewports de Dalamud et le mode fenêtré ou sans bordure.</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>Activer Free Native Window</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>Toutes les fenêtres</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>Mémoriser les fenêtres activées</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>Fenêtres à l’écran</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>Les fenêtres se détachent à l’ouverture.</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>Ouvrez une fenêtre du jeu pour l’afficher ici.</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>Activez les fenêtres secondaires de Dalamud et utilisez le mode fenêtré ou sans bordure pour détacher des fenêtres.</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>Free Native Window est indisponible dans cette version du jeu.</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>Plein écran sans bordure</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>Basculer FNW</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Recherche de mission</value></data>
 </root>

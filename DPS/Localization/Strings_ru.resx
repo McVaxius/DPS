@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim запрошен: {0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Отделять окна на одном мониторе</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Позволяет перемещать окна плагинов за пределы окна игры на активном рабочем столе. Требуются области просмотра Dalamud и оконный или безрамочный режим.</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>Включить Free Native Window</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>Все окна</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>Сохранять выбранные окна</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>Окна на экране</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>Окна отделяются при открытии.</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>Откройте игровое окно, чтобы оно появилось здесь.</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>Включите окна Dalamud и используйте оконный режим или режим без рамки, чтобы отделять окна.</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>Free Native Window недоступен в этой версии игры.</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>Полноэкранный режим без рамки</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>Переключить FNW</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Поиск обязанностей</value></data>
 </root>

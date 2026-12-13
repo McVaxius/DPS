@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim angefordert: {0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Fenster bei einem Monitor ablösen</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Plugin-Fenster dürfen auf dem aktiven Desktop außerhalb des Spielfensters liegen. Erfordert Dalamud-Viewports und den Fenstermodus oder den randlosen Modus.</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>Free Native Window aktivieren</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>Alle Addons</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>Aktivierte Addons speichern</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>Sichtbare Addons</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>Addons werden beim Öffnen abgelöst.</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>Öffne ein Spielfenster, um es hier anzuzeigen.</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>Aktiviere Dalamud-Viewports und nutze den Fenster- oder randlosen Modus, um Fenster abzulösen.</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>Free Native Window ist in dieser Spielversion nicht verfügbar.</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>Randloses Vollbild</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>FNW umschalten</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Inhaltssuche</value></data>
 </root>

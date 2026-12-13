@@ -613,13 +613,16 @@ public sealed class WindowPlacementService
             _ => "Unknown connector",
         };
 
-    private static bool IsUsableWindow(nint windowHandle)
-        => windowHandle != nint.Zero
-        && IsWindow(windowHandle)
-        && IsWindowVisible(windowHandle)
-        && GetWindowRect(windowHandle, out var rect)
-        && rect.Right > rect.Left
-        && rect.Bottom > rect.Top;
+    private static unsafe bool IsUsableWindow(nint windowHandle)
+    {
+        if (windowHandle == nint.Zero || !IsWindowVisible(windowHandle)) return false;
+        // A detached viewport can be the process's main window. The game owns the FFXIVGAME class.
+        var className = stackalloc char[32];
+        var length = GetClassName(windowHandle, className, 32);
+        return new ReadOnlySpan<char>(className, length).SequenceEqual("FFXIVGAME")
+            && GetWindowRect(windowHandle, out var rect)
+            && rect.Right > rect.Left && rect.Bottom > rect.Top;
+    }
 
     private static bool TryReadWindowRect(nint windowHandle, out Rect rect, out string status)
     {
@@ -887,6 +890,9 @@ public sealed class WindowPlacementService
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(nint windowHandle);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", ExactSpelling = true)]
+    private static extern unsafe int GetClassName(nint windowHandle, char* className, int capacity);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(nint windowHandle, out Rect rect);

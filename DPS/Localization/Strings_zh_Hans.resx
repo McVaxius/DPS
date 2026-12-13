@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim 请求：{0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>在单显示器上分离窗口</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>允许将插件窗口移到当前桌面的游戏窗口外。需要启用 Dalamud 视口，并使用窗口或无边框模式。</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>启用 Free Native Window</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>所有原生窗口</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>保存已启用的窗口设置</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>屏幕上的原生窗口</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>打开原生窗口时自动分离。</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>打开一个游戏窗口，它就会显示在这里。</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>要分离窗口，请启用 Dalamud 多视口，并使用窗口模式或无边框模式。</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>当前游戏版本不支持 Free Native Window。</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>无边框全屏</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>切换 FNW</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>任务搜索器</value></data>
 </root>

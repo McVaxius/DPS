@@ -26,6 +26,8 @@ public sealed class MainWindow : Window
         Crowd,
         AllOff,
         WindowPlacementAndSizeLoad,
+        BorderlessFullscreen,
+        FreeNativeWindow,
         Resolution,
         RenderTrimMaster,
         RenderTrimMainView,
@@ -60,6 +62,7 @@ public sealed class MainWindow : Window
     private readonly MaterialWindowMotion titlebarMotion = new();
     private PendingPlacement pendingPlacement;
     private HotkeyTarget? hotkeyCaptureTarget;
+    private int capturedKeyAwaitingRelease;
     private bool selectHotkeysTab;
     private bool showAdvancedOptions;
     private bool allOffHotkeySetupOpen;
@@ -77,7 +80,15 @@ public sealed class MainWindow : Window
     private bool savedMonitorDeviceNameEditing;
     private string savedMonitorDeviceNameDraft = string.Empty;
 
-    public bool IsCapturingHotkey => hotkeyCaptureTarget != null || allOffHotkeySetupOpen;
+    public bool IsCapturingHotkey
+    {
+        get
+        {
+            if (capturedKeyAwaitingRelease != 0 && !Plugin.IsVirtualKeyPressed(capturedKeyAwaitingRelease))
+                capturedKeyAwaitingRelease = 0;
+            return hotkeyCaptureTarget != null || allOffHotkeySetupOpen || capturedKeyAwaitingRelease != 0;
+        }
+    }
 
     public MainWindow(Plugin plugin)
         : base($"{PluginInfo.DisplayName}##DPSMain")
@@ -165,6 +176,12 @@ public sealed class MainWindow : Window
             if (UiGui.BeginTabItem("Window XY"))
             {
                 DrawWindowPlacementTab();
+                ImGui.EndTabItem();
+            }
+
+            if (UiGui.BeginTabItem("FNW"))
+            {
+                DrawFreeNativeWindowTab();
                 ImGui.EndTabItem();
             }
 
@@ -529,6 +546,8 @@ public sealed class MainWindow : Window
             DrawHotkeyRow("Crowd", HotkeyTarget.Crowd, plugin.Configuration.CrowdToggleHotkey);
             DrawHotkeyRow("All Off", HotkeyTarget.AllOff, plugin.Configuration.AllOffHotkey);
             DrawHotkeyRow("Window + Size Load", HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
+            DrawHotkeyRow("Borderless Fullscreen", HotkeyTarget.BorderlessFullscreen, plugin.Configuration.BorderlessFullscreenHotkey);
+            DrawHotkeyRow("Toggle FNW", HotkeyTarget.FreeNativeWindow, plugin.Configuration.FreeNativeWindowHotkey);
             DrawHotkeyRow("Resolution", HotkeyTarget.Resolution, plugin.Configuration.ResolutionToggleHotkey);
 
             ImGui.EndTable();
@@ -857,6 +876,7 @@ public sealed class MainWindow : Window
 
     private void AssignHotkey(HotkeyTarget target, HotkeyBinding binding)
     {
+        capturedKeyAwaitingRelease = binding.KeyCode;
         ClearDuplicateHotkeys(target, binding);
         GetHotkeyBinding(target).SetFrom(binding);
     }
@@ -885,6 +905,8 @@ public sealed class MainWindow : Window
             HotkeyTarget.Crowd => plugin.Configuration.CrowdToggleHotkey,
             HotkeyTarget.AllOff => plugin.Configuration.AllOffHotkey,
             HotkeyTarget.WindowPlacementAndSizeLoad => plugin.Configuration.WindowPlacementAndSizeLoadHotkey,
+            HotkeyTarget.BorderlessFullscreen => plugin.Configuration.BorderlessFullscreenHotkey,
+            HotkeyTarget.FreeNativeWindow => plugin.Configuration.FreeNativeWindowHotkey,
             HotkeyTarget.Resolution => plugin.Configuration.ResolutionToggleHotkey,
             HotkeyTarget.RenderTrimMaster => plugin.Configuration.RenderTrim.MasterHotkey,
             HotkeyTarget.RenderTrimRevertAll => plugin.Configuration.RenderTrim.RevertAllHotkey,
@@ -901,6 +923,8 @@ public sealed class MainWindow : Window
             HotkeyTarget.Crowd => "Crowd",
             HotkeyTarget.AllOff => "All Off",
             HotkeyTarget.WindowPlacementAndSizeLoad => "Window + Size Load",
+            HotkeyTarget.BorderlessFullscreen => "Borderless Fullscreen",
+            HotkeyTarget.FreeNativeWindow => "Toggle FNW",
             HotkeyTarget.Resolution => "Resolution",
             HotkeyTarget.RenderTrimMaster => "RenderTrim master",
             HotkeyTarget.RenderTrimRevertAll => "Revert all trims",
@@ -908,6 +932,69 @@ public sealed class MainWindow : Window
                 (int)target - (int)HotkeyTarget.RenderTrimMainView].Name,
             _ => "Hotkey",
         };
+
+    private void DrawFreeNativeWindowTab()
+    {
+        var nativeWindows = plugin.FreeNativeWindows;
+        DpsPresentation.Panel(() =>
+        {
+            var enabled = nativeWindows.Enabled;
+            using (UiText.Font(UiFontRole.BodyStrong))
+                if (UiGui.Checkbox("Enable Free Native Window", ref enabled))
+                    nativeWindows.SetEnabled(enabled);
+
+            ImGui.Separator();
+            var all = nativeWindows.AllAddons;
+            ImGui.BeginDisabled(!nativeWindows.Enabled);
+            if (UiGui.Checkbox("All addons", ref all)) nativeWindows.SetAllAddons(all);
+            ImGui.EndDisabled();
+
+            var save = plugin.Configuration.SaveEnabledAddonSettings;
+            if (UiGui.Checkbox("Save enabled addon settings", ref save)) nativeWindows.SetSaveSelections(save);
+        }, ImGui.GetID(""));
+
+        if (!nativeWindows.Enabled)
+        {
+            if (nativeWindows.Unavailable) UiGui.TextWrapped("Free Native Window is unavailable in this game build.");
+            return;
+        }
+
+        if ((ImGui.GetIO().ConfigFlags & ImGuiConfigFlags.ViewportsEnable) == 0)
+        {
+            UiGui.TextWrapped("Enable Dalamud viewports and use windowed or borderless mode to detach windows.");
+            return;
+        }
+
+        if (nativeWindows.AllAddons)
+        {
+            UiGui.Text("Addons detach as they open.");
+            return;
+        }
+
+        ImGui.Spacing();
+        using (UiText.Font(UiFontRole.BodyStrong)) UiGui.Text("On-screen addons");
+        var addons = nativeWindows.GetVisibleAddons();
+        if (addons.Count == 0)
+        {
+            UiGui.TextDisabled("Open a game window to add it here.");
+            return;
+        }
+
+        var height = Math.Min(6, addons.Count) * (ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().CellPadding.Y) + 2;
+        if (!ImGui.BeginTable("##DpsNativeAddons", 1, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg
+            | ImGuiTableFlags.ScrollY | ImGuiTableFlags.NoSavedSettings, new Vector2(0, height))) return;
+
+        foreach (var addon in addons)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.PushID(addon.Name);
+            var selected = nativeWindows.IsSelected(addon.Name);
+            if (UiGui.Checkbox(addon.Label + "###Enabled", ref selected)) nativeWindows.SetSelected(addon.Name, selected);
+            ImGui.PopID();
+        }
+        ImGui.EndTable();
+    }
 
     private void DrawWindowPlacementTab()
     {

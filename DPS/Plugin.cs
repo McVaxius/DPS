@@ -64,6 +64,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly AdvancedWindow advancedWindow;
     private readonly DetachedWindowsService? detachedWindows;
+    [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    internal FreeNativeWindowService FreeNativeWindows { get; }
     private readonly Random backgroundRecoveryRandom = new();
     private IDtrBarEntry? dtrEntry;
     private DateTime? nextBackgroundRecoveryUtc;
@@ -76,7 +78,8 @@ public sealed class Plugin : IDalamudPlugin
     private bool crowdHotkeyDown;
     private bool allOffHotkeyDown;
     private bool windowPlacementAndSizeLoadHotkeyDown;
-    private bool windowPlacementLoadedByHotkey;
+    private bool borderlessFullscreenHotkeyDown;
+    private bool freeNativeWindowHotkeyDown;
     private bool resolutionToggleHotkeyDown;
     private bool renderTrimMasterHotkeyDown;
     private bool renderTrimRevertHotkeyDown;
@@ -107,6 +110,7 @@ public sealed class Plugin : IDalamudPlugin
         WindowPlacementService = new WindowPlacementService();
         DisplayRecoveryService = new DisplayRecoveryService();
         ResolutionScalingService = new ResolutionScalingService(Configuration);
+        FreeNativeWindows = new FreeNativeWindowService(Configuration, AddonLifecycle);
 
         mainWindow = new MainWindow(this);
         advancedWindow = new AdvancedWindow(this);
@@ -135,6 +139,9 @@ public sealed class Plugin : IDalamudPlugin
     {
         var changed = false;
         Configuration.RenderTrim ??= new RenderTrimConfiguration();
+        Configuration.BorderlessFullscreenHotkey ??= new HotkeyBinding();
+        Configuration.FreeNativeWindowHotkey ??= new HotkeyBinding();
+        Configuration.EnabledNativeAddons ??= new(StringComparer.Ordinal);
         if (!Enum.IsDefined(Configuration.RenderTrim.MainViewMode))
             Configuration.RenderTrim.MainViewMode = RenderTrimMainViewMode.BytePatch;
 
@@ -265,6 +272,7 @@ public sealed class Plugin : IDalamudPlugin
         TextureRedirectService.Dispose();
         ActorSuppressionService.ShowAll();
         PluginInterface.UiBuilder.Draw -= DrawUi;
+        FreeNativeWindows.Dispose();
         detachedWindows?.Dispose();
         Appearance.Dispose();
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
@@ -278,6 +286,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         detachedWindows?.UpdateBackend();
         Appearance.Draw();
+        FreeNativeWindows.Draw();
     }
 
     public void ToggleMainUi() => mainWindow.Toggle();
@@ -395,6 +404,13 @@ public sealed class Plugin : IDalamudPlugin
             const string status = "No saved game window placement/size.";
             WindowPlacementService.SetStatus(status);
             Log.Warning("[DPS] Game window placement + size load skipped via {Source}: {Status}", source, status);
+            return false;
+        }
+
+        if (!WindowPlacementService.TryExitBorderlessFullscreen(out var frameStatus))
+        {
+            WindowPlacementService.SetStatus(frameStatus);
+            Log.Warning("[DPS] Could not restore windowed mode via {Source}: {Status}", source, frameStatus);
             return false;
         }
 
@@ -839,6 +855,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.BackgroundNoRenderEnabled = false;
         Configuration.ForegroundNoRenderEnabled = false;
         Configuration.CrowdSuppressionEnabled = false;
+        FreeNativeWindows.SetEnabled(false, save: false);
         ForegroundRenderControlService.RestoreRender($"all off via {source}");
         ActorSuppressionService.ShowAll();
         Configuration.Save();
@@ -852,6 +869,7 @@ public sealed class Plugin : IDalamudPlugin
         if (!enabled)
         {
             RenderTrimService.RevertAll(save: false);
+            FreeNativeWindows.SetEnabled(false, save: false);
             CancelBackgroundRecovery(source);
             Configuration.BackgroundNoRenderEnabled = false;
             Configuration.ForegroundNoRenderEnabled = false;
@@ -1322,7 +1340,10 @@ public sealed class Plugin : IDalamudPlugin
         TickHotkey(Configuration.BackgroundToggleHotkey, ref backgroundHotkeyDown, ToggleBackgroundNoRenderHotkey, inputCaptured);
         TickHotkey(Configuration.CrowdToggleHotkey, ref crowdHotkeyDown, ToggleCrowdSuppressionHotkey, inputCaptured);
         TickHotkey(Configuration.AllOffHotkey, ref allOffHotkeyDown, () => AllOff("all off hotkey"), inputCaptured);
-        TickHotkey(Configuration.WindowPlacementAndSizeLoadHotkey, ref windowPlacementAndSizeLoadHotkeyDown, ToggleWindowPlacementHotkey, inputCaptured);
+        TickHotkey(Configuration.WindowPlacementAndSizeLoadHotkey, ref windowPlacementAndSizeLoadHotkeyDown,
+            () => LoadSavedWindowPlacementAndSize("window + size load hotkey"), inputCaptured);
+        TickHotkey(Configuration.BorderlessFullscreenHotkey, ref borderlessFullscreenHotkeyDown, EnterBorderlessFullscreen, inputCaptured);
+        TickHotkey(Configuration.FreeNativeWindowHotkey, ref freeNativeWindowHotkeyDown, FreeNativeWindows.Toggle, inputCaptured);
         TickHotkey(Configuration.ResolutionToggleHotkey, ref resolutionToggleHotkeyDown, ResolutionScalingService.Toggle, inputCaptured);
         var trims = Configuration.RenderTrim;
         TickHotkey(trims.MasterHotkey, ref renderTrimMasterHotkeyDown, () => RenderTrimService.SetMaster(!RenderTrimService.MasterRequested), inputCaptured);
@@ -1331,26 +1352,10 @@ public sealed class Plugin : IDalamudPlugin
             TickHotkey(trims.GetHotkey(Services.RenderTrimService.Controls[index].Option), ref renderTrimHotkeyDown[index], renderTrimHotkeyActions[index], inputCaptured);
     }
 
-    private void ToggleWindowPlacementHotkey()
+    private void EnterBorderlessFullscreen()
     {
-        const string source = "window + size load hotkey";
         if (WindowPlacementService.IsBorderlessFullscreen)
-        {
-            if (!WindowPlacementService.TryExitBorderlessFullscreen(out var restoreStatus))
-            {
-                WindowPlacementService.SetStatus(restoreStatus);
-                Log.Warning("[DPS] Could not restore windowed mode: {Status}", restoreStatus);
-                return;
-            }
-
-            windowPlacementLoadedByHotkey = false;
-        }
-
-        if (!windowPlacementLoadedByHotkey)
-        {
-            windowPlacementLoadedByHotkey = LoadSavedWindowPlacementAndSize(source);
             return;
-        }
 
         // ScreenMode 0 is the game's windowed mode. DPS changes only the window frame.
         if (!GameConfig.TryGet(SystemConfigOption.ScreenMode, out uint screenMode) || screenMode != 0)

@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim richiesto: {0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>Separa le finestre su un solo monitor</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>Consente di spostare le finestre dei plugin fuori dal gioco sul desktop attivo. Richiede i viewport di Dalamud e la modalità finestra o senza bordi.</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>Attiva Free Native Window</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>Tutti gli addon</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>Salva gli addon attivati</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>Addon sullo schermo</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>Gli addon si staccano all’apertura.</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>Apri una finestra del gioco per mostrarla qui.</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>Attiva le viewport di Dalamud e usa la modalità in finestra o senza bordi per staccare le finestre.</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>Free Native Window non è disponibile in questa versione del gioco.</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>Schermo intero senza bordi</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>Attiva o disattiva FNW</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Ricerca delle missioni</value></data>
 </root>

@@ -659,4 +659,16 @@
   <data name="I560_11" xml:space="preserve"><value>RenderTrim の要求: {0}</value></data>
   <data name="DetachedWindowsOnOneMonitor" xml:space="preserve"><value>モニターが1台でもウィンドウを分離</value></data>
   <data name="DetachedWindowsOnOneMonitorHelp" xml:space="preserve"><value>アクティブなデスクトップでプラグインウィンドウをゲーム画面の外に移動できます。Dalamudのビューポートとウィンドウモードまたはボーダーレスモードが必要です。</value></data>
+  <data name="NativeWindowTab" xml:space="preserve"><value>FNW</value></data>
+  <data name="NativeWindowEnabled" xml:space="preserve"><value>Free Native Windowを有効にする</value></data>
+  <data name="NativeWindowAllAddons" xml:space="preserve"><value>すべてのアドオン</value></data>
+  <data name="NativeWindowSaveEnabled" xml:space="preserve"><value>有効なアドオンの設定を保存</value></data>
+  <data name="NativeWindowOnScreen" xml:space="preserve"><value>画面に表示中のアドオン</value></data>
+  <data name="NativeWindowAutoDetach" xml:space="preserve"><value>アドオンを開くと別ウィンドウに分離します。</value></data>
+  <data name="NativeWindowEmpty" xml:space="preserve"><value>ゲーム内のウィンドウを開くとここに表示されます。</value></data>
+  <data name="NativeWindowViewportsRequired" xml:space="preserve"><value>ウィンドウを分離するには、Dalamudのビューポートを有効にし、ウィンドウモードか仮想フルスクリーンを使用してください。</value></data>
+  <data name="NativeWindowUnavailable" xml:space="preserve"><value>このゲームバージョンではFree Native Windowを利用できません。</value></data>
+  <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>仮想フルスクリーン</value></data>
+  <data name="NativeWindowHotkey" xml:space="preserve"><value>FNWを切り替え</value></data>
+  <data name="NativeWindowDutyFinder" xml:space="preserve"><value>コンテンツファインダー</value></data>
 </root>

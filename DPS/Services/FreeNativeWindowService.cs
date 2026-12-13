@@ -1,0 +1,918 @@
+using System.Buffers;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Hooking;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Render;
+using FFXIVClientStructs.FFXIV.Client.System.Input;
+using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using FFXIVClientStructs.Interop;
+using IntRectangle = FFXIVClientStructs.FFXIV.Common.Math.IntRectangle;
+
+namespace DPS.Services;
+
+internal sealed unsafe class FreeNativeWindowService : IDisposable
+{
+    private const string AppendCommandSignature = "48 89 5C 24 ?? 83 41 68 FF 48 8B DA 4C 8B C9 0F 85";
+    private const string PushClipRectSignature = "48 83 EC 28 44 8B 81 ?? ?? ?? ?? 4C 8B DA 4C 8B C9 41 83 F8 07";
+    // The native hit test skips units with this bit set. We restore it before dispatching events.
+    private const byte IgnoreMouseCollision = 0x80;
+    private const int MaximumCommands = 65_536;
+    private const int MaximumTextureSize = 16_384;
+
+    private delegate void AppendCommand(AtkContext* context, AtkUICommand* command, ushort order);
+    private delegate void PushClipRect(AtkServer* server, IntRectangle* bounds);
+
+    [StructLayout(LayoutKind.Explicit, Size = 28)]
+    private struct ClipRectCommand
+    {
+        [FieldOffset(0)] public AtkUICommand Header;
+        [FieldOffset(8)] public uint Push;
+        [FieldOffset(12)] public IntRectangle Bounds;
+    }
+
+    // The native render queue reads this layout when executing CopySubresourceRegion.
+    [StructLayout(LayoutKind.Explicit, Size = 0x78)]
+    private struct CopyRegionCommand
+    {
+        [FieldOffset(0)] public RenderCommandType Type;
+        [FieldOffset(8)] public Texture* Destination;
+        [FieldOffset(0x14)] public int DestinationX;
+        [FieldOffset(0x18)] public int DestinationY;
+        [FieldOffset(0x20)] public Texture* Source;
+        [FieldOffset(0x30)] public IntRectangle* Region;
+        [FieldOffset(0x38)] public IntRectangle Bounds;
+    }
+
+    internal readonly record struct AddonChoice(string Name, string Label);
+
+    private sealed class NativeWindow(string name, AtkUnitBase* addon)
+    {
+        internal readonly string Name = name;
+        internal readonly ushort Id = addon->Id;
+        internal readonly nint Address = (nint)addon;
+        internal readonly string Key = $"##DpsNativeWindow{(nint)addon:X}";
+        internal Texture* Texture;
+        internal IntRectangle Bounds;
+        internal IntRectangle CapturedBounds;
+        internal bool InvalidRange;
+        internal bool UsesMask;
+        internal bool Closed;
+        internal bool Captured;
+        internal bool Presented;
+    }
+
+    private readonly record struct DrawRange(NativeWindow Window, int First, int Last);
+
+    private readonly record struct PointerInput(NativeWindow Window, Vector2 Offset, MouseButtonFlags Held,
+        MouseButtonFlags Pressed, MouseButtonFlags Released, int Wheel);
+
+    [ThreadStatic] private static NativeWindow? collecting;
+    [ThreadStatic] private static InputData* routedInputData;
+    [ThreadStatic] private static NativeWindow? inputWindow;
+    [ThreadStatic] private static bool handlingInput;
+    [ThreadStatic] private static short routedX;
+    [ThreadStatic] private static short routedY;
+
+    private readonly object gate = new();
+    private readonly Configuration configuration;
+    private readonly IAddonLifecycle lifecycle;
+    private readonly HashSet<string> selected;
+    private readonly Dictionary<nint, NativeWindow> windows = [];
+    private readonly Dictionary<nint, NativeWindow> commandOwners = [];
+    private readonly List<DrawRange> ranges = [];
+    private readonly Queue<PointerInput> pointerActions = new();
+    private Hook<AppendCommand>? append;
+    private Hook<PushClipRect>? clip;
+    private Hook<AtkServer.Delegates.Draw>? draw;
+    private Hook<AtkModule.Delegates.HandleInput>? input;
+    private Hook<InputData.Delegates.GetAxisInput>? axisInput;
+    private Hook<AtkUnitManager.Delegates.GetAddonCollision>? hitTest;
+    private bool listening;
+    private bool viewportsEnabled;
+    private bool allAddons;
+    private AtkServer* commandServer;
+    private Texture* scratch;
+    private Texture* stencil;
+    private Texture* backBuffer;
+    private uint renderWidth;
+    private uint renderHeight;
+    private PointerInput? pointer;
+    private NativeWindow? pressedWindow;
+    private NativeWindow? movingWindow;
+    private MouseButtonFlags capturedButtons;
+    private Vector2 dragOffset;
+
+    // The native renderer consumes these markers synchronously.
+    private ClipRectCommand* markers;
+    private AtkServer* routeServer;
+    private Context* routeContext;
+    private CopyRegionCommand* pendingCopy;
+    private NativeWindow? redirecting;
+    private NativeWindow? scratchOwner;
+
+    internal FreeNativeWindowService(Configuration configuration, IAddonLifecycle lifecycle)
+    {
+        this.configuration = configuration;
+        this.lifecycle = lifecycle;
+        allAddons = configuration.SaveEnabledAddonSettings && configuration.FreeNativeWindowAllAddons;
+        selected = configuration.SaveEnabledAddonSettings
+            ? new(configuration.EnabledNativeAddons, StringComparer.Ordinal)
+            : new(StringComparer.Ordinal);
+    }
+
+    internal bool Enabled => configuration.FreeNativeWindowEnabled;
+    internal bool AllAddons => allAddons;
+    internal bool Unavailable { get; private set; }
+
+    internal void Toggle() => SetEnabled(!Enabled);
+
+    internal void SetEnabled(bool enabled, bool save = true)
+    {
+        lock (gate)
+        {
+            if (enabled == Enabled && (enabled || !listening)) return;
+            if (!enabled) Stop();
+            Unavailable = false;
+            configuration.FreeNativeWindowEnabled = enabled;
+            if (save) configuration.Save();
+        }
+    }
+
+    internal void SetAllAddons(bool enabled)
+    {
+        lock (gate)
+        {
+            allAddons = enabled;
+            if (configuration.SaveEnabledAddonSettings)
+            {
+                configuration.FreeNativeWindowAllAddons = enabled;
+                configuration.Save();
+            }
+        }
+    }
+
+    internal bool IsSelected(string name)
+    {
+        lock (gate) return selected.Contains(name);
+    }
+
+    internal void SetSelected(string name, bool enabled)
+    {
+        lock (gate)
+        {
+            if (enabled) selected.Add(name);
+            else selected.Remove(name);
+            if (configuration.SaveEnabledAddonSettings)
+            {
+                configuration.EnabledNativeAddons = new(selected, StringComparer.Ordinal);
+                configuration.Save();
+            }
+        }
+    }
+
+    internal void SetSaveSelections(bool save)
+    {
+        lock (gate)
+        {
+            configuration.SaveEnabledAddonSettings = save;
+            configuration.FreeNativeWindowAllAddons = save && allAddons;
+            configuration.EnabledNativeAddons = save ? new(selected, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+            configuration.Save();
+        }
+    }
+
+    internal List<AddonChoice> GetVisibleAddons()
+    {
+        lock (gate)
+        {
+            List<AddonChoice> choices = [];
+            var module = RaptureAtkModule.Instance();
+            if (module == null || module->AtkModule.AtkUnitManager == null) return choices;
+            var manager = module->AtkModule.AtkUnitManager;
+            var entries = manager->AllLoadedUnitsList.Entries;
+            var count = Math.Min(manager->AllLoadedUnitsList.Count, entries.Length);
+            for (var i = 0; i < count; i++)
+            {
+                AtkUnitBase* addon = entries[i];
+                if (!CanDetach(addon)) continue;
+                var name = addon->NameString;
+                if (choices.Exists(choice => choice.Name == name)) continue;
+                var component = (AtkComponentWindow*)addon->WindowNode->Component;
+                var title = component->UldManager.SearchNodeById(component->TitleTextId);
+                var label = title != null && title->Type == NodeType.Text
+                    ? ((AtkTextNode*)title)->NodeText.ToString()
+                    : name;
+                if (string.IsNullOrWhiteSpace(label) || label == name)
+                    label = name == "ContentsFinder" ? "Duty Finder" : name;
+                choices.Add(new(name, label));
+            }
+            choices.Sort((left, right) => StringComparer.CurrentCultureIgnoreCase.Compare(left.Label, right.Label));
+            return choices;
+        }
+    }
+
+    private static bool CanDetach(AtkUnitBase* addon)
+        => addon != null && addon->HostId == 0 && addon->IsReady && addon->IsVisible && addon->RootNode != null
+            && addon->WindowHeaderCollisionNode != null && addon->WindowNode != null && addon->WindowNode->Component != null;
+
+    internal void Draw()
+    {
+        lock (gate)
+        {
+            if (!Enabled) return;
+            viewportsEnabled = (ImGui.GetIO().ConfigFlags & ImGuiConfigFlags.ViewportsEnable) != 0;
+            if (!viewportsEnabled || !AllAddons && selected.Count == 0)
+            {
+                if (listening) Stop();
+                return;
+            }
+            if (!listening && !Start()) return;
+
+            TrimWindows();
+            var mouse = ImGui.GetMousePos();
+            PointerInput? hovered = null;
+            foreach (var window in windows.Values)
+                window.Presented = window.Captured && DrawWindow(window, mouse, ref hovered);
+            ReadPointer(hovered);
+        }
+    }
+
+    private bool Start()
+    {
+        try
+        {
+            if (append == null)
+            {
+                var collisionTable = RaptureAtkUnitManager.StaticVirtualTablePointer;
+                if (!Plugin.SigScanner.TryScanText(AppendCommandSignature, out var appendAddress)
+                    || !Plugin.SigScanner.TryScanText(PushClipRectSignature, out var clipAddress)
+                    || collisionTable == null || collisionTable->GetAddonCollision == null
+                    || AtkServer.Addresses.Draw.Value == 0 || AtkModule.Addresses.HandleInput.Value == 0
+                    || InputData.Addresses.GetAxisInput.Value == 0 || AtkResNode.Addresses.CheckCollisionAtCoords.Value == 0
+                    || Context.Addresses.SetRenderTargets.Value == 0 || Context.Addresses.AllocateCommand.Value == 0
+                    || Context.Addresses.PushBackCommand.Value == 0 || ThreadLocals.Addresses.NtCurrentTeb.Value == 0
+                    || Device.Addresses.CreateTexture2D.Value == 0 || RenderTargetManager.Addresses.Instance.Value == 0
+                    || AtkUnitManager.Addresses.GetAddonById.Value == 0
+                    || AtkUnitBase.Addresses.GetScaledWidth.Value == 0 || AtkUnitBase.Addresses.GetScaledHeight.Value == 0)
+                    throw new InvalidOperationException("Native window detachment bindings are unavailable.");
+
+                append = Plugin.GameInteropProvider.HookFromAddress<AppendCommand>(appendAddress, OnAppendCommand);
+                clip = Plugin.GameInteropProvider.HookFromAddress<PushClipRect>(clipAddress, OnPushClipRect);
+                draw = Plugin.GameInteropProvider.HookFromAddress<AtkServer.Delegates.Draw>(AtkServer.Addresses.Draw.Value, OnNativeDraw);
+                input = Plugin.GameInteropProvider.HookFromAddress<AtkModule.Delegates.HandleInput>(AtkModule.Addresses.HandleInput.Value, OnNativeInput);
+                axisInput = Plugin.GameInteropProvider.HookFromAddress<InputData.Delegates.GetAxisInput>(InputData.Addresses.GetAxisInput.Value, OnAxisInput);
+                hitTest = Plugin.GameInteropProvider.HookFromAddress<AtkUnitManager.Delegates.GetAddonCollision>(
+                    (nint)collisionTable->GetAddonCollision, OnGetAddonCollision);
+            }
+
+            append.Enable();
+            clip!.Enable();
+            draw!.Enable();
+            axisInput!.Enable();
+            hitTest!.Enable();
+            input!.Enable();
+            listening = true;
+            lifecycle.RegisterListener(AddonEvent.PreDraw, OnAddonDraw);
+            lifecycle.RegisterListener(AddonEvent.PostDraw, OnAddonDraw);
+            lifecycle.RegisterListener(AddonEvent.PreFinalize, OnAddonClosed);
+            lifecycle.RegisterListener(AddonEvent.PostHide, OnAddonClosed);
+            return true;
+        }
+        catch (Exception error)
+        {
+            Stop();
+            DisposeHooks();
+            Unavailable = true;
+            configuration.FreeNativeWindowEnabled = false;
+            configuration.Save();
+            Plugin.Log.Error(error, "[DPS] Free Native Window could not start.");
+            return false;
+        }
+    }
+
+    private bool DrawWindow(NativeWindow window, Vector2 mouse, ref PointerInput? hovered)
+    {
+        var start = new Vector2(window.CapturedBounds.Left, window.CapturedBounds.Top);
+        var size = SizeOf(window.CapturedBounds);
+        var windowClass = new ImGuiWindowClass(viewportFlagsOverrideSet: ImGuiViewportFlags.NoAutoMerge
+            | ImGuiViewportFlags.NoDecoration | ImGuiViewportFlags.NoFocusOnAppearing | ImGuiViewportFlags.NoFocusOnClick);
+        ImGui.SetNextWindowClass(new ImGuiWindowClassPtr(&windowClass));
+        ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + start, ImGuiCond.FirstUseEver);
+        if (movingWindow == window && ImGui.IsMousePosValid())
+            ImGui.SetNextWindowPos(mouse - dragOffset, ImGuiCond.Always);
+        ImGui.SetNextWindowSize(size);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
+        var visible = ImGui.Begin(window.Key, ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground
+            | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
+            | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoScrollWithMouse);
+        try
+        {
+            var viewport = ImGui.GetWindowViewport();
+            if (!visible || viewport.ID == ImGui.GetMainViewport().ID) return false;
+
+            var position = ImGui.GetWindowPos();
+            var textureSize = new Vector2(window.Texture->ActualWidth, window.Texture->ActualHeight);
+            ImGui.GetWindowDrawList().AddImage(new ImTextureID((nint)window.Texture->D3D11ShaderResourceView),
+                position, position + size, Vector2.Zero, size / textureSize);
+            var offset = mouse - position;
+            if (ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
+                && offset.X >= 0 && offset.X < size.X && offset.Y >= 0 && offset.Y < size.Y)
+                hovered = new(window, offset, 0, 0, 0, 0);
+            return true;
+        }
+        finally
+        {
+            ImGui.End();
+            ImGui.PopStyleVar(2);
+        }
+    }
+
+    private void ReadPointer(PointerInput? hovered)
+    {
+        if (movingWindow != null)
+        {
+            if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) movingWindow = null;
+            return;
+        }
+
+        var owner = pressedWindow ?? hovered?.Window;
+        if (owner == null)
+        {
+            pointer = null;
+            return;
+        }
+
+        var inside = hovered?.Window == owner;
+        var held = MouseButtonFlags.None;
+        var pressed = MouseButtonFlags.None;
+        ReadButton(ImGuiMouseButton.Left, MouseButtonFlags.LBUTTON, inside, ref held, ref pressed);
+        ReadButton(ImGuiMouseButton.Right, MouseButtonFlags.RBUTTON, inside, ref held, ref pressed);
+        ReadButton(ImGuiMouseButton.Middle, MouseButtonFlags.MBUTTON, inside, ref held, ref pressed);
+        var released = capturedButtons & ~held;
+        capturedButtons = (capturedButtons | pressed) & held;
+        pressedWindow = capturedButtons != MouseButtonFlags.None ? owner : null;
+        var wheel = inside ? Math.Sign(ImGui.GetIO().MouseWheel) : 0;
+        var position = inside ? hovered!.Value.Offset : new Vector2(short.MinValue);
+        var sample = new PointerInput(owner, position, capturedButtons, pressed, released, wheel);
+        pointer = inside || pressedWindow != null
+            ? sample with { Pressed = MouseButtonFlags.None, Released = MouseButtonFlags.None, Wheel = 0 }
+            : null;
+        // Keep both edges when ImGui presents faster than the game consumes input.
+        if ((pressed | released) != MouseButtonFlags.None || wheel != 0) pointerActions.Enqueue(sample);
+    }
+
+    private static void ReadButton(ImGuiMouseButton button, MouseButtonFlags flag, bool inside,
+        ref MouseButtonFlags held, ref MouseButtonFlags pressed)
+    {
+        if (ImGui.IsMouseDown(button)) held |= flag;
+        if (inside && ImGui.IsMouseClicked(button)) pressed |= flag;
+    }
+
+    private void OnAddonDraw(AddonEvent phase, AddonArgs args)
+    {
+        if (phase == AddonEvent.PostDraw)
+        {
+            collecting = null;
+            return;
+        }
+
+        lock (gate)
+        {
+            collecting = null;
+            var addon = args.GetAddonPointer<AtkUnitBase>();
+            if (!listening || !viewportsEnabled || addon == null || !addon->IsReady || !addon->IsVisible
+                || (addon->HostId == 0 && !CanDetach(addon))) return;
+
+            var module = RaptureAtkModule.Instance();
+            if (module == null || module->AtkModule.AtkServer == null || module->AtkModule.AtkUnitManager == null) return;
+            // The game gives tab bodies and inventory grids the ID of the window that hosts them.
+            var host = addon->HostId == 0 ? addon : module->AtkModule.AtkUnitManager->GetAddonById(addon->HostId);
+            if (!CanDetach(host)) return;
+            var address = (nint)host;
+            windows.TryGetValue(address, out var window);
+            if (window is { Closed: true } && window.Id != host->Id)
+            {
+                Release(ref window.Texture);
+                windows.Remove(address);
+                window = null;
+            }
+            var name = window?.Name ?? (host == addon ? args.AddonName : host->NameString);
+            if ((!AllAddons && !selected.Contains(name)) || !UpdateRenderTarget()) return;
+
+            var width = host->GetScaledWidth(true);
+            var height = host->GetScaledHeight(true);
+            var root = host->RootNode;
+            if (!TryGetBounds(root->ScreenX, root->ScreenY, width, height, out var bounds)) return;
+
+            if (window == null)
+            {
+                window = new(name, host);
+                windows.Add(address, window);
+            }
+            window.Closed = false;
+            window.Bounds = bounds;
+            commandServer = module->AtkModule.AtkServer;
+            collecting = window;
+        }
+    }
+
+    private void OnAddonClosed(AddonEvent phase, AddonArgs args)
+    {
+        lock (gate)
+        {
+            if (!windows.TryGetValue(args.Addon.Address, out var window)) return;
+            window.Closed = true;
+            window.Captured = window.Presented = false;
+            if (pointer?.Window == window || pressedWindow == window || movingWindow == window) ClearPointer();
+            if (collecting == window) collecting = null;
+        }
+    }
+
+    private bool UpdateRenderTarget()
+    {
+        var manager = RenderTargetManager.Instance();
+        var current = manager != null ? manager->SwapChainBackBuffer : null;
+        if (current == null) return false;
+        if (current == backBuffer && renderWidth == current->ActualWidth && renderHeight == current->ActualHeight) return scratch != null;
+
+        backBuffer = current;
+        renderWidth = current->ActualWidth;
+        renderHeight = current->ActualHeight;
+        Release(ref scratch);
+        Release(ref stencil);
+        if (renderWidth is 0 or > MaximumTextureSize || renderHeight is 0 or > MaximumTextureSize) return false;
+
+        scratch = Texture.CreateTexture2D((int)renderWidth, (int)renderHeight, 1, TextureFormat.B8G8R8A8_UNORM,
+            TextureFlags.TextureRenderTarget | TextureFlags.TextureType2D, 0);
+        if (scratch != null && scratch->MipRenderTargets != null
+            && scratch->MipRenderTargets->D3D11RenderTargetViewOrDepthStencilView != null) return true;
+        Release(ref scratch);
+        return false;
+    }
+
+    private bool TryGetBounds(float x, float y, float width, float height, out IntRectangle bounds)
+    {
+        bounds = default;
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(width) || !float.IsFinite(height)
+            || width < 1 || height < 1) return false;
+        bounds = new()
+        {
+            Left = (int)Math.Clamp(MathF.Floor(x), 0, renderWidth),
+            Top = (int)Math.Clamp(MathF.Floor(y), 0, renderHeight),
+            Right = (int)Math.Clamp(MathF.Ceiling(x + width), 0, renderWidth),
+            Bottom = (int)Math.Clamp(MathF.Ceiling(y + height), 0, renderHeight),
+        };
+        return bounds.Left < bounds.Right && bounds.Top < bounds.Bottom;
+    }
+
+    private void OnAppendCommand(AtkContext* context, AtkUICommand* command, ushort order)
+    {
+        append!.Original(context, command, order);
+        if (collecting is not { } window || command == null) return;
+        lock (gate)
+        {
+            if (listening && viewportsEnabled && commandServer != null && *(AtkServer**)context == commandServer)
+                commandOwners[(nint)command] = window;
+        }
+    }
+
+    private void OnNativeDraw(AtkServer* server, bool flags)
+    {
+        lock (gate)
+        {
+            if (listening && server == commandServer && !server->IsRenderingToTexture)
+            {
+                foreach (var window in windows.Values) window.InvalidRange = window.UsesMask = window.Captured = false;
+                try
+                {
+                    if (viewportsEnabled && scratch != null && commandOwners.Count != 0 && DrawDetached(server, flags)) return;
+                }
+                finally
+                {
+                    commandOwners.Clear();
+                    ranges.Clear();
+                }
+            }
+        }
+        draw!.Original(server, flags);
+    }
+
+    private bool DrawDetached(AtkServer* server, bool flags)
+    {
+        var original = server->UICommandList;
+        var count = server->UICommandCount;
+        if (original == null || count == 0 || count > MaximumCommands) return false;
+        var depth = 0;
+        var masked = false;
+        var first = 0;
+        NativeWindow? previous = null;
+        for (var index = 0; index < count; index++)
+        {
+            var command = original[index].Command;
+            NativeWindow? owner = null;
+            if (command != null) commandOwners.TryGetValue((nint)command, out owner);
+            if (owner != previous)
+            {
+                if (previous != null)
+                {
+                    previous.InvalidRange |= depth != 0 || masked;
+                    ranges.Add(new(previous, first, index - 1));
+                }
+                if (owner != null) owner.InvalidRange |= depth != 0 || masked;
+                first = index;
+                previous = owner;
+            }
+
+            if (command == null) continue;
+            if (command->Type == AtkUICommandType.ClipRect)
+                depth += ((ClipRectCommand*)command)->Push != 0 ? 1 : -1;
+            if (command->Type == AtkUICommandType.ClipMask && command->Format == AtkUICommandFormat.ClipMask)
+            {
+                masked = (*(uint*)((byte*)command + 8) & 1) != 0;
+                if (owner != null) owner.UsesMask = true;
+            }
+        }
+        if (previous != null)
+        {
+            previous.InvalidRange |= depth != 0 || masked;
+            ranges.Add(new(previous, first, (int)count - 1));
+        }
+        ranges.RemoveAll(range => range.Window.InvalidRange || range.Window.Closed || !IsWanted(range.Window)
+            || !PrepareTexture(range.Window) || range.Window.UsesMask && !PrepareStencil());
+        if (ranges.Count == 0) return false;
+
+        // Balanced clip markers flush native batches around each window in a single render pass.
+        var staged = ArrayPool<AtkUICommandEntry>.Shared.Rent((int)count + ranges.Count * 4);
+        var clipMarkers = ArrayPool<ClipRectCommand>.Shared.Rent(ranges.Count * 2);
+        var clipBounds = new IntRectangle { Right = (int)renderWidth, Bottom = (int)renderHeight };
+        var pop = new ClipRectCommand { Header = new AtkUICommand { Type = AtkUICommandType.ClipRect } };
+        try
+        {
+            fixed (AtkUICommandEntry* entries = staged)
+            fixed (ClipRectCommand* markers = clipMarkers)
+            {
+                int source = 0, destination = 0;
+                for (var index = 0; index < ranges.Count; index++)
+                {
+                    var range = ranges[index];
+                    CopyEntries(original, entries, range.First - source, ref source, ref destination);
+                    markers[index * 2] = markers[index * 2 + 1] = new() { Header = pop.Header, Push = 1, Bounds = clipBounds };
+                    entries[destination++] = new() { SortKey = original[range.First].SortKey, Command = &markers[index * 2].Header };
+                    entries[destination++] = new() { SortKey = original[range.First].SortKey, Command = &pop.Header };
+                    CopyEntries(original, entries, range.Last - source + 1, ref source, ref destination);
+                    entries[destination++] = new() { SortKey = original[range.Last].SortKey, Command = &markers[index * 2 + 1].Header };
+                    entries[destination++] = new() { SortKey = original[range.Last].SortKey, Command = &pop.Header };
+                }
+                CopyEntries(original, entries, (int)count - source, ref source, ref destination);
+
+                routeServer = server;
+                this.markers = markers;
+                server->UICommandList = entries;
+                server->UICommandCount = (uint)destination;
+                try { draw!.Original(server, flags); }
+                finally
+                {
+                    if (redirecting != null) EndCapture();
+                    server->UICommandList = original;
+                    server->UICommandCount = count;
+                    this.markers = null;
+                    routeServer = null;
+                    scratchOwner = null;
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<AtkUICommandEntry>.Shared.Return(staged);
+            ArrayPool<ClipRectCommand>.Shared.Return(clipMarkers);
+        }
+        return true;
+    }
+
+    private static void CopyEntries(AtkUICommandEntry* original, AtkUICommandEntry* entries, int count,
+        ref int source, ref int destination)
+    {
+        new ReadOnlySpan<AtkUICommandEntry>(original + source, count)
+            .CopyTo(new Span<AtkUICommandEntry>(entries + destination, count));
+        source += count;
+        destination += count;
+    }
+
+    private bool PrepareTexture(NativeWindow window)
+    {
+        var width = window.Bounds.Right - window.Bounds.Left;
+        var height = window.Bounds.Bottom - window.Bounds.Top;
+        if (window.Texture != null && width <= window.Texture->ActualWidth && height <= window.Texture->ActualHeight) return true;
+        Release(ref window.Texture);
+        window.Texture = Texture.CreateTexture2D(width, height, 1, TextureFormat.B8G8R8A8_UNORM, TextureFlags.TextureType2D, 0);
+        if (window.Texture != null && window.Texture->D3D11ShaderResourceView != null
+            && window.Texture->ActualWidth >= width && window.Texture->ActualHeight >= height) return true;
+        Release(ref window.Texture);
+        return false;
+    }
+
+    private bool PrepareStencil()
+    {
+        if (stencil != null) return true;
+        stencil = Texture.CreateTexture2D((int)renderWidth, (int)renderHeight, 1, TextureFormat.D24_UNORM_S8_UINT,
+            TextureFlags.TextureDepthStencil | TextureFlags.TextureType2D, 0);
+        if (stencil != null && stencil->MipRenderTargets != null
+            && stencil->MipRenderTargets->D3D11RenderTargetViewOrDepthStencilView != null) return true;
+        Release(ref stencil);
+        return false;
+    }
+
+    private void OnPushClipRect(AtkServer* server, IntRectangle* rect)
+    {
+        if (server == routeServer && markers != null)
+        {
+            var distance = (byte*)rect - (byte*)&markers->Bounds;
+            if (distance >= 0 && distance < ranges.Count * 2 * sizeof(ClipRectCommand) && distance % sizeof(ClipRectCommand) == 0)
+            {
+                var marker = (int)(distance / sizeof(ClipRectCommand));
+                if ((marker & 1) == 0) BeginCapture(ranges[marker / 2].Window);
+                else if (redirecting != null) EndCapture();
+            }
+        }
+        clip!.Original(server, rect);
+    }
+
+    private void BeginCapture(NativeWindow window)
+    {
+        var thread = ThreadLocals.ThreadLocalInstance();
+        var context = thread != null ? thread->GraphicsKernelContext : null;
+        if (context == null) return;
+        var copy = (CopyRegionCommand*)context->AllocateCommand((ulong)sizeof(CopyRegionCommand));
+        if (copy == null) return;
+
+        var clearFlags = window.UsesMask ? ClearFlags.Stencil : ClearFlags.None;
+        if (!window.Captured) clearFlags |= ClearFlags.Color;
+        var clear = clearFlags != ClearFlags.None
+            ? (RenderCommandClear*)context->AllocateCommand((ulong)sizeof(RenderCommandClear))
+            : null;
+        if (clearFlags != ClearFlags.None && clear == null) return;
+
+        if (scratchOwner != window && window.Captured)
+        {
+            // Another panel used the shared target between this window's draw batches.
+            var restore = (CopyRegionCommand*)context->AllocateCommand((ulong)sizeof(CopyRegionCommand));
+            if (restore == null) return;
+            var bounds = window.Bounds;
+            var panel = new IntRectangle { Right = bounds.Right - bounds.Left, Bottom = bounds.Bottom - bounds.Top };
+            CopyRegion(context, restore, window.Texture, scratch, panel, bounds.Left, bounds.Top);
+        }
+
+        var target = scratch;
+        context->SetRenderTargets(1, &target, window.UsesMask ? stencil : null, 0, 0, 0, 0);
+        if (clear != null)
+        {
+            // Allow the desktop to show through pixels the game never paints.
+            *clear = new() { Type = RenderCommandType.Clear, ClearFlags = clearFlags };
+            context->PushBackCommand(clear);
+        }
+        pendingCopy = copy;
+        routeContext = context;
+        redirecting = scratchOwner = window;
+    }
+
+    private void EndCapture()
+    {
+        var window = redirecting!;
+        var target = backBuffer;
+        routeContext->SetRenderTargets(1, &target, null, 0, 0, 0, 0);
+        CopyRegion(routeContext, pendingCopy, scratch, window.Texture, window.Bounds);
+        window.CapturedBounds = window.Bounds;
+        window.Captured = true;
+        pendingCopy = null;
+        redirecting = null;
+        routeContext = null;
+    }
+
+    private static void CopyRegion(Context* context, CopyRegionCommand* copy, Texture* source, Texture* destination,
+        IntRectangle region, int x = 0, int y = 0)
+    {
+        *copy = new()
+        {
+            Type = RenderCommandType.CopySubresourceRegion, Destination = destination, Source = source,
+            Region = &copy->Bounds, Bounds = region, DestinationX = x, DestinationY = y,
+        };
+        context->PushBackCommand(copy);
+    }
+
+    private byte OnNativeInput(AtkModule* module, UIInputData* data, bool padMouseMode)
+    {
+        lock (gate)
+        {
+            if (!listening || !viewportsEnabled || data == null || module->AtkUnitManager == null
+                || !module->EnableUiInput || padMouseMode)
+            {
+                ClearPointer();
+                return input!.Original(module, data, padMouseMode);
+            }
+
+            var sample = pointerActions.TryDequeue(out var action) ? action : pointer;
+            var cursor = data->CursorInputs;
+            var filtered = data->UIFilteredCursorInputs;
+            var oldPositionChanged = data->CursorPositionsChanged;
+            var oldButtonsChanged = data->UIFilteredCursorInputsButtonsChanged;
+            if (sample is { } routed && IsPresented(routed.Window))
+            {
+                var bounds = routed.Window.CapturedBounds;
+                var size = SizeOf(bounds);
+                var inside = routed.Offset.X >= 0 && routed.Offset.Y >= 0 && routed.Offset.X < size.X && routed.Offset.Y < size.Y;
+                var x = inside ? (short)(bounds.Left + routed.Offset.X) : short.MinValue;
+                var y = inside ? (short)(bounds.Top + routed.Offset.Y) : short.MinValue;
+                if (inside && (routed.Pressed & MouseButtonFlags.LBUTTON) != 0)
+                {
+                    var addon = (AtkUnitBase*)routed.Window.Address;
+                    AddonCollision collision = default;
+                    GetFilteredCollision(module->AtkUnitManager, &collision, x, y, routed.Window);
+                    if (collision.UnitBase == addon && IsHeader(addon, collision.CollisionNode, x, y))
+                    {
+                        ClearPointer();
+                        movingWindow = routed.Window;
+                        dragOffset = routed.Offset;
+                        routed = routed with { Held = 0, Pressed = 0, Released = 0, Wheel = 0 };
+                        x = y = short.MinValue;
+                    }
+                }
+
+                data->CursorInputs = data->UIFilteredCursorInputs = new CursorInputData
+                {
+                    PositionX = x, PositionY = y, IsGameWindowFocused = true, MouseWheel = routed.Wheel,
+                    MouseButtonHeldFlags = routed.Held, MouseButtonPressedFlags = routed.Pressed,
+                    MouseButtonReleasedFlags = routed.Released, MouseButtonHeldThrottledFlags = routed.Released,
+                };
+                data->CursorPositionsChanged = true;
+                data->UIFilteredCursorInputsButtonsChanged = (routed.Pressed | routed.Released) != MouseButtonFlags.None;
+                routedInputData = &data->InputData;
+                routedX = x;
+                routedY = y;
+                inputWindow = routed.Window;
+            }
+
+            handlingInput = true;
+            try { return input!.Original(module, data, padMouseMode); }
+            finally
+            {
+                handlingInput = false;
+                if (routedInputData != null)
+                {
+                    routedInputData = null;
+                    inputWindow = null;
+                    data->CursorInputs = cursor;
+                    data->UIFilteredCursorInputs = filtered;
+                    data->CursorPositionsChanged = oldPositionChanged;
+                    data->UIFilteredCursorInputsButtonsChanged = oldButtonsChanged;
+                }
+            }
+        }
+    }
+
+    private int OnAxisInput(InputData* data, int axis)
+    {
+        // Native UI mouse position is read from these processed axes.
+        if (data == routedInputData && axis is 0 or 1) return axis == 0 ? routedX : routedY;
+        return axisInput!.Original(data, axis);
+    }
+
+    private void OnGetAddonCollision(AtkUnitManager* manager, AddonCollision* result, short x, short y)
+    {
+        if (handlingInput) GetFilteredCollision(manager, result, x, y, inputWindow);
+        else hitTest!.Original(manager, result, x, y);
+    }
+
+    private void GetFilteredCollision(AtkUnitManager* manager, AddonCollision* result, short x, short y, NativeWindow? owner)
+    {
+        hitTest!.Original(manager, result, x, y);
+        if (result == null || result->UnitBase == null || !ShouldSkip(manager, result->UnitBase, owner)) return;
+
+        var entries = manager->AllLoadedUnitsList.Entries;
+        var count = Math.Min(manager->AllLoadedUnitsList.Count, entries.Length);
+        var changed = stackalloc AtkUnitBase*[count];
+        var changedCount = 0;
+        try
+        {
+            for (var index = 0; index < count; index++)
+            {
+                AtkUnitBase* addon = entries[index];
+                if (addon == null || (addon->Flags1A3 & IgnoreMouseCollision) != 0 || !ShouldSkip(manager, addon, owner)) continue;
+                addon->Flags1A3 |= IgnoreMouseCollision;
+                changed[changedCount++] = addon;
+            }
+
+            // Keep native control hit tests and modal restrictions in charge.
+            *result = default;
+            hitTest.Original(manager, result, x, y);
+            if (result->UnitBase != null && ShouldSkip(manager, result->UnitBase, owner)) *result = default;
+        }
+        finally
+        {
+            for (var index = 0; index < changedCount; index++)
+                changed[index]->Flags1A3 &= unchecked((byte)~IgnoreMouseCollision);
+        }
+    }
+
+    private bool ShouldSkip(AtkUnitManager* manager, AtkUnitBase* addon, NativeWindow? owner)
+    {
+        if (owner != null) return owner.Address != (nint)addon && addon->HostId != owner.Id;
+        var host = addon->HostId == 0 ? addon : manager->GetAddonById(addon->HostId);
+        return windows.TryGetValue((nint)host, out var window) && IsPresented(window);
+    }
+
+    private static bool IsHeader(AtkUnitBase* addon, AtkCollisionNode* node, short x, short y)
+    {
+        var header = addon->WindowHeaderCollisionNode;
+        return header != null && (node == header || (node == null || node == addon->WindowCollisionNode)
+            && header->CheckCollisionAtCoords(x, y, false));
+    }
+
+    private bool IsWanted(NativeWindow window) => AllAddons || selected.Contains(window.Name);
+    private bool IsPresented(NativeWindow window)
+        => window.Presented && !window.Closed && IsWanted(window)
+            && windows.TryGetValue(window.Address, out var current) && current == window;
+    private static Vector2 SizeOf(IntRectangle bounds) => new(bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
+
+    private void ClearPointer()
+    {
+        pointer = null;
+        pressedWindow = movingWindow = null;
+        capturedButtons = MouseButtonFlags.None;
+        pointerActions.Clear();
+    }
+
+    private void TrimWindows()
+    {
+        foreach (var (address, window) in windows)
+        {
+            if (!window.Closed && IsWanted(window)) continue;
+            if (pointer?.Window == window || pressedWindow == window || movingWindow == window) ClearPointer();
+            Release(ref window.Texture);
+            windows.Remove(address);
+        }
+        if (windows.Count != 0) return;
+        backBuffer = null;
+        Release(ref scratch);
+        Release(ref stencil);
+    }
+
+    private static void Release(ref Texture* texture)
+    {
+        if (texture != null) texture->DecRef();
+        texture = null;
+    }
+
+    private void Stop()
+    {
+        if (listening) lifecycle.UnregisterListener(OnAddonDraw, OnAddonClosed);
+        listening = false;
+        input?.Disable();
+        hitTest?.Disable();
+        axisInput?.Disable();
+        draw?.Disable();
+        clip?.Disable();
+        append?.Disable();
+        foreach (var window in windows.Values) Release(ref window.Texture);
+        windows.Clear();
+        commandOwners.Clear();
+        collecting = null;
+        ranges.Clear();
+        commandServer = null;
+        backBuffer = null;
+        Release(ref scratch);
+        Release(ref stencil);
+        ClearPointer();
+    }
+
+    private void DisposeHooks()
+    {
+        input?.Dispose();
+        hitTest?.Dispose();
+        axisInput?.Dispose();
+        draw?.Dispose();
+        clip?.Dispose();
+        append?.Dispose();
+        input = null;
+        hitTest = null;
+        axisInput = null;
+        draw = null;
+        clip = null;
+        append = null;
+    }
+
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            Stop();
+            DisposeHooks();
+        }
+    }
+}

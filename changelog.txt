@@ -1,3 +1,9 @@
+2026-12-13 - 3.0.0.0
+
+- Added the FNW tab and a configurable Toggle FNW hotkey. FNW starts off and can detach individual on-screen game windows or all open game windows. Saving addon selections is enabled by default.
+- Kept detached windows live when other game UI draws between their render batches. Unpainted pixels in detached panels are transparent on viewports that support desktop composition.
+- Window + Size Load always restores the saved window. Use the separate Borderless Fullscreen hotkey to fill the current monitor.
+
 2026-12-12 - 2.0.0.13
 
 - Added **Detach windows on one monitor** under **Window XY**, enabled by default. Plugin windows can move outside the game window when Dalamud viewports are enabled and the game is windowed or borderless.

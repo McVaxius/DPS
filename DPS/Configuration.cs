@@ -82,12 +82,18 @@ public class Configuration : IPluginConfiguration
     public HotkeyBinding CrowdToggleHotkey { get; set; } = new();
     public HotkeyBinding AllOffHotkey { get; set; } = new();
     public HotkeyBinding WindowPlacementAndSizeLoadHotkey { get; set; } = new();
+    public HotkeyBinding BorderlessFullscreenHotkey { get; set; } = new();
+    public HotkeyBinding FreeNativeWindowHotkey { get; set; } = new();
     public ResolutionProvider ResolutionProvider { get; set; }
     public float ResolutionScale { get; set; } = 0.25f;
     public HotkeyBinding ResolutionToggleHotkey { get; set; } = new();
     public RenderTrimConfiguration RenderTrim { get; set; } = new();
     public bool CustomResolutionDefaultsApplied { get; set; }
     public bool DetachWindowsOnOneMonitor { get; set; } = true;
+    public bool FreeNativeWindowEnabled { get; set; }
+    public bool FreeNativeWindowAllAddons { get; set; }
+    public bool SaveEnabledAddonSettings { get; set; } = true;
+    public HashSet<string> EnabledNativeAddons { get; set; } = new(StringComparer.Ordinal);
     public bool WindowPlacementAutoLoadEnabled { get; set; }
     public bool WindowSizeAutoLoadEnabled { get; set; }
     public SavedWindowPlacement? WindowPlacement { get; set; }
