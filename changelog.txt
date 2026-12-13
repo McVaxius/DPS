@@ -1,17 +1,21 @@
-2026-12-13 - 3.0.0.2
+2026-12-13 - 4.0.0.0
 
-- Version bump after testing the detached-window fixes in 3.0.0.1.
+**Free Native Window**
 
-2026-12-13 - 3.0.0.1
+Move the actual FFXIV Map, Inventory, Currency, guides, and chat onto your desktop. Detached windows stay live and interactive, so you can use their in-game controls with your main game window arranged somewhere else.
 
-- Native menus and tooltips follow their detached windows.
-- The detached Map keeps tracking its resize grip when the pointer leaves the window.
+- **Added** a **Free Native Window (FNW)** tab. Enable it, choose the on-screen windows you want to detach, and drag them by their title bars. **All addons** detaches eligible windows as they open. FNW starts off, and **Save enabled addon settings** remembers your selections by default.
+- **Added** a separate **Detach chat** checkbox for the main chat and split panels. Grab the **chat tab name itself**, such as **General** or **Battle**, and drag it out of the game window. The chat window keeps its native tabs, text entry, resize grip, and split panels.
+- **Added** a configurable **Toggle FNW** hotkey for switching between detached windows and the in-game layout.
+- **Fixed** popup placement for detached windows. Native context menus, submenus, and tooltips follow their owning window, including Inventory item details. Menu actions work from the detached viewport.
+- **Fixed** detached Map resizing. The native resize grip keeps tracking a drag beyond the edge of the panel. Unpainted areas can show the desktop through on systems with viewport transparency.
 
-2026-12-13 - 3.0.0.0
+**Game window hotkeys**
 
-- Added the FNW tab and a configurable Toggle FNW hotkey. FNW starts off and can detach individual on-screen game windows or all open game windows. Saving addon selections is enabled by default.
-- Kept detached windows live when other game UI draws between their render batches. Unpainted pixels in detached panels are transparent on viewports that support desktop composition.
-- Window + Size Load always restores the saved window. Use the separate Borderless Fullscreen hotkey to fill the current monitor.
+- **Updated** **Window + Size Load** to restore your saved size and position on every press.
+- **Added** a separate **Borderless Fullscreen** hotkey for filling the current monitor. Use **Window + Size Load** to go back to your saved layout.
+
+Open `/dps` and select **FNW** to start. Use FFXIV in windowed or borderless mode with Dalamud viewports enabled. **Detach windows on one monitor** in **Window XY** also lets you use detached windows on a single-monitor setup.
 
 2026-12-12 - 2.0.0.13
 

@@ -12,12 +12,14 @@ using FFXIVClientStructs.FFXIV.Client.System.Input;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using FFXIVClientStructs.Interop;
+using Bounds = FFXIVClientStructs.FFXIV.Common.Math.Bounds;
 using IntRectangle = FFXIVClientStructs.FFXIV.Common.Math.IntRectangle;
 
 namespace DPS.Services;
 
 internal sealed unsafe class FreeNativeWindowService : IDisposable
 {
+    internal const string ChatAddonName = "ChatLog";
     private const string AppendCommandSignature = "48 89 5C 24 ?? 83 41 68 FF 48 8B DA 4C 8B C9 0F 85";
     private const string PushClipRectSignature = "48 83 EC 28 44 8B 81 ?? ?? ?? ?? 4C 8B DA 4C 8B C9 41 83 F8 07";
     // The native hit test skips units with this bit set. We restore it before dispatching events.
@@ -51,9 +53,9 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
 
     internal readonly record struct AddonChoice(string Name, string Label);
 
-    private sealed class NativeWindow(string name, AtkUnitBase* addon)
+    private sealed class NativeWindow(string selectionName, AtkUnitBase* addon)
     {
-        internal readonly string Name = name;
+        internal readonly string SelectionName = selectionName;
         internal readonly ushort Id = addon->Id;
         internal readonly nint Address = (nint)addon;
         internal readonly string Key = $"##DpsNativeWindow{(nint)addon:X}";
@@ -73,10 +75,11 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
 
     private readonly record struct DrawRange(NativeWindow Window, int First, int Last);
 
-    private readonly record struct PointerInput(NativeWindow Window, Vector2 Offset, MouseButtonFlags Held,
+    private readonly record struct PointerInput(NativeWindow Window, Vector2 Offset, Vector2 GamePosition, MouseButtonFlags Held,
         MouseButtonFlags Pressed, MouseButtonFlags Released, int Wheel);
 
     [ThreadStatic] private static NativeWindow? collecting;
+    [ThreadStatic] private static Stack<NativeWindow?>? parentDraws;
     [ThreadStatic] private static InputData* routedInputData;
     [ThreadStatic] private static NativeWindow? inputWindow;
     [ThreadStatic] private static bool handlingInput;
@@ -107,9 +110,11 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
     private uint renderWidth;
     private uint renderHeight;
     private PointerInput? pointer;
+    private PointerInput? chatHeaderPress;
     private NativeWindow? pressedWindow;
     private NativeWindow? movingWindow;
     private MouseButtonFlags capturedButtons;
+    private Vector2 capturedInputOffset;
     private Vector2 dragOffset;
 
     // The native renderer consumes these markers synchronously.
@@ -204,7 +209,7 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             for (var i = 0; i < count; i++)
             {
                 AtkUnitBase* addon = entries[i];
-                if (!CanDetach(addon)) continue;
+                if (!CanDetach(addon) || IsChatLog(addon) || IsSplitChatPanel(addon)) continue;
                 var name = addon->NameString;
                 if (choices.Exists(choice => choice.Name == name)) continue;
                 var component = (AtkComponentWindow*)addon->WindowNode->Component;
@@ -224,9 +229,20 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
     private static bool CanDraw(AtkUnitBase* addon)
         => addon != null && addon->IsReady && addon->IsVisible && addon->RootNode != null;
 
+    private static bool IsChatLog(AtkUnitBase* addon) => addon->Name.StartsWith("ChatLog\0"u8);
+
+    private static bool IsSplitChatPanel(AtkUnitBase* addon)
+        // A popped-out tab uses its full panel for hit tests and retains the main chat's HostId.
+        => addon->WindowCollisionNode != null && addon->Name.StartsWith("ChatLogPanel_"u8)
+            && addon->WindowCollisionNode == ((AddonChatLogPanel*)addon)->PanelCollisionNode;
+
     private static bool CanDetach(AtkUnitBase* addon)
-        => CanDraw(addon) && addon->HostId == 0
-            && addon->WindowHeaderCollisionNode != null && addon->WindowNode != null && addon->WindowNode->Component != null;
+        => CanDraw(addon) && addon->WindowHeaderCollisionNode != null
+            && (IsSplitChatPanel(addon) || addon->HostId == 0 && (IsChatLog(addon)
+                || addon->WindowNode != null && addon->WindowNode->Component != null));
+
+    private static AtkUnitBase* GetWindowHost(AtkUnitManager* manager, AtkUnitBase* addon)
+        => addon->HostId == 0 || IsSplitChatPanel(addon) ? addon : manager->GetAddonById(addon->HostId);
 
     internal void Draw()
     {
@@ -321,6 +337,8 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             ImGui.SetNextWindowPos(owner.DesktopPosition + start - PositionOf(owner.CapturedBounds), ImGuiCond.Always);
         else if (movingWindow == window && ImGui.IsMousePosValid())
             ImGui.SetNextWindowPos(mouse - dragOffset, ImGuiCond.Always);
+        else if (pressedWindow == window)
+            ImGui.SetNextWindowPos(start - capturedInputOffset, ImGuiCond.Always);
         else
             ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + start, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSize(size);
@@ -371,6 +389,9 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             return;
         }
 
+        // A resize can change the native origin, so keep the translation from the initial press.
+        if (pressedWindow == null)
+            capturedInputOffset = PositionOf(owner.CapturedBounds) - owner.DesktopPosition;
         var inside = hovered == owner;
         var held = MouseButtonFlags.None;
         var pressed = MouseButtonFlags.None;
@@ -382,8 +403,10 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         pressedWindow = capturedButtons != MouseButtonFlags.None ? owner : null;
         var wheel = inside ? Math.Sign(ImGui.GetIO().MouseWheel) : 0;
         // A native drag keeps receiving desktop motion and button-up outside its viewport.
-        var position = ImGui.IsMousePosValid() ? mouse - owner.DesktopPosition : new Vector2(short.MinValue);
-        var sample = new PointerInput(owner, position, capturedButtons, pressed, released, wheel);
+        var valid = ImGui.IsMousePosValid();
+        var offset = valid ? mouse - owner.DesktopPosition : new Vector2(short.MinValue);
+        var position = valid ? mouse + capturedInputOffset : new Vector2(short.MinValue);
+        var sample = new PointerInput(owner, offset, position, capturedButtons, pressed, released, wheel);
         pointer = inside || pressedWindow != null
             ? sample with { Pressed = MouseButtonFlags.None, Released = MouseButtonFlags.None, Wheel = 0 }
             : null;
@@ -402,12 +425,14 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
     {
         if (phase == AddonEvent.PostDraw)
         {
-            collecting = null;
+            collecting = parentDraws != null && parentDraws.TryPop(out var parent) ? parent : null;
             return;
         }
 
         lock (gate)
         {
+            // Some native windows draw children before they finish drawing their own controls.
+            (parentDraws ??= new()).Push(collecting);
             collecting = null;
             var addon = args.GetAddonPointer<AtkUnitBase>();
             if (!listening || !viewportsEnabled || !CanDraw(addon)) return;
@@ -416,7 +441,10 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             if (module == null || module->AtkModule.AtkServer == null || module->AtkModule.AtkUnitManager == null) return;
             // The game gives tab bodies and inventory grids the ID of the window that hosts them.
             var manager = module->AtkModule.AtkUnitManager;
-            var host = addon->HostId == 0 ? addon : manager->GetAddonById(addon->HostId);
+            var host = GetWindowHost(manager, addon);
+            if (host != addon && windows.TryGetValue((nint)addon, out var previous)
+                && previous is { SelectionName: ChatAddonName, PopupOwner: null })
+                previous.Closed = true;
             NativeWindow? popupOwner = null;
             var isTooltip = false;
             if (!CanDetach(host))
@@ -434,17 +462,22 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
                 windows.Remove(address);
                 window = null;
             }
-            var name = window?.Name ?? (host == addon ? args.AddonName : host->NameString);
-            if ((!AllAddons && !selected.Contains(popupOwner?.Name ?? name)) || !UpdateRenderTarget()) return;
+            var isChatLog = IsChatLog(host);
+            var selectionName = popupOwner?.SelectionName ?? window?.SelectionName;
+            selectionName ??= isChatLog || IsSplitChatPanel(host)
+                ? ChatAddonName
+                : host == addon ? args.AddonName : host->NameString;
+            if (!IsSelectionEnabled(selectionName) || !UpdateRenderTarget()) return;
 
             var width = host->GetScaledWidth(true);
             var height = host->GetScaledHeight(true);
             var root = host->RootNode;
             if (!TryGetBounds(root->ScreenX, root->ScreenY, width, height, out var bounds)) return;
+            if (isChatLog) IncludeChatControls((AddonChatLog*)host, ref bounds);
 
             if (window == null)
             {
-                window = new(name, host);
+                window = new(selectionName, host);
                 windows.Add(address, window);
             }
             window.Closed = false;
@@ -454,6 +487,20 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             commandServer = module->AtkModule.AtkServer;
             collecting = window;
         }
+    }
+
+    private void IncludeChatControls(AddonChatLog* chat, ref IntRectangle bounds)
+    {
+        // The tab bar can extend past the message area when chat is narrow.
+        var controls = chat->ControlsCollisionNode;
+        if (controls == null || AtkResNode.Addresses.GetBounds.Value == 0) return;
+        Bounds nativeBounds = default;
+        controls->GetBounds(&nativeBounds);
+        if (!TryGetBounds(nativeBounds.Pos1.X, nativeBounds.Pos1.Y, nativeBounds.Width, nativeBounds.Height, out var tabs)) return;
+        bounds.Left = Math.Min(bounds.Left, tabs.Left);
+        bounds.Top = Math.Min(bounds.Top, tabs.Top);
+        bounds.Right = Math.Max(bounds.Right, tabs.Right);
+        bounds.Bottom = Math.Max(bounds.Bottom, tabs.Bottom);
     }
 
     private static ushort GetPopupOwnerId(AtkUnitBase* addon, out bool isTooltip)
@@ -798,18 +845,49 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
                 var bounds = routed.Window.CapturedBounds;
                 var size = SizeOf(bounds);
                 var inside = routed.Offset.X >= 0 && routed.Offset.Y >= 0 && routed.Offset.X < size.X && routed.Offset.Y < size.Y;
-                var x = (short)Math.Clamp(bounds.Left + routed.Offset.X, short.MinValue, short.MaxValue);
-                var y = (short)Math.Clamp(bounds.Top + routed.Offset.Y, short.MinValue, short.MaxValue);
-                if (inside && routed.Window.PopupOwner == null && (routed.Pressed & MouseButtonFlags.LBUTTON) != 0)
+                var x = (short)Math.Clamp(routed.GamePosition.X, short.MinValue, short.MaxValue);
+                var y = (short)Math.Clamp(routed.GamePosition.Y, short.MinValue, short.MaxValue);
+                if (chatHeaderPress is { } press && press.Window == routed.Window)
+                {
+                    if ((routed.Released & MouseButtonFlags.LBUTTON) != 0)
+                    {
+                        chatHeaderPress = null;
+                        pointerActions.Enqueue(routed);
+                        routed = press;
+                        x = (short)press.GamePosition.X;
+                        y = (short)press.GamePosition.Y;
+                    }
+                    else if (Vector2.DistanceSquared(routed.Offset, press.Offset) >= 25)
+                    {
+                        StartWindowDrag(routed.Window, press.Offset);
+                        routed = routed with { Held = 0, Pressed = 0, Released = 0, Wheel = 0 };
+                        x = y = short.MinValue;
+                    }
+                    else
+                    {
+                        routed = routed with { Held = routed.Held & ~MouseButtonFlags.LBUTTON };
+                    }
+                }
+                else if (inside && routed.Window.PopupOwner == null && (routed.Pressed & MouseButtonFlags.LBUTTON) != 0)
                 {
                     var addon = (AtkUnitBase*)routed.Window.Address;
                     AddonCollision collision = default;
                     GetFilteredCollision(module->AtkUnitManager, &collision, x, y, routed.Window);
-                    if (collision.UnitBase == addon && IsHeader(addon, collision.CollisionNode, x, y))
+                    if (routed.Window.SelectionName == ChatAddonName)
                     {
-                        ClearPointer();
-                        movingWindow = routed.Window;
-                        dragOffset = routed.Offset;
+                        // The chat grab area is also a tab. Defer its click until we know whether the pointer moved.
+                        var header = addon->WindowHeaderCollisionNode;
+                        if (collision.UnitBase != null && header != null && header->CheckCollisionAtCoords(x, y, false))
+                        {
+                            chatHeaderPress = new(routed.Window, routed.Offset, routed.GamePosition, MouseButtonFlags.LBUTTON,
+                                MouseButtonFlags.LBUTTON, MouseButtonFlags.None, 0);
+                            routed = routed with { Held = routed.Held & ~MouseButtonFlags.LBUTTON,
+                                Pressed = routed.Pressed & ~MouseButtonFlags.LBUTTON };
+                        }
+                    }
+                    else if (collision.UnitBase == addon && IsHeader(addon, collision.CollisionNode, x, y))
+                    {
+                        StartWindowDrag(routed.Window, routed.Offset);
                         routed = routed with { Held = 0, Pressed = 0, Released = 0, Wheel = 0 };
                         x = y = short.MinValue;
                     }
@@ -893,8 +971,8 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
 
     private bool ShouldSkip(AtkUnitManager* manager, AtkUnitBase* addon, NativeWindow? owner)
     {
-        if (owner != null) return owner.Address != (nint)addon && addon->HostId != owner.Id;
-        var host = addon->HostId == 0 ? addon : manager->GetAddonById(addon->HostId);
+        if (owner != null) return owner.Address != (nint)addon && (addon->HostId != owner.Id || IsSplitChatPanel(addon));
+        var host = GetWindowHost(manager, addon);
         return windows.TryGetValue((nint)host, out var window) && IsPresented(window);
     }
 
@@ -905,18 +983,28 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             && header->CheckCollisionAtCoords(x, y, false));
     }
 
+    private bool IsSelectionEnabled(string name) => AllAddons && name != ChatAddonName || selected.Contains(name);
+
     private bool IsWanted(NativeWindow window)
         => (window.PopupOwner == null || !window.PopupOwner.Closed)
-            && (AllAddons || selected.Contains(window.PopupOwner?.Name ?? window.Name));
+            && IsSelectionEnabled((window.PopupOwner ?? window).SelectionName);
     private bool IsPresented(NativeWindow window)
         => window.Presented && !window.Closed && IsWanted(window)
             && windows.TryGetValue(window.Address, out var current) && current == window;
     private static Vector2 PositionOf(IntRectangle bounds) => new(bounds.Left, bounds.Top);
     private static Vector2 SizeOf(IntRectangle bounds) => new(bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
 
+    private void StartWindowDrag(NativeWindow window, Vector2 offset)
+    {
+        ClearPointer();
+        movingWindow = window;
+        dragOffset = offset;
+    }
+
     private void ClearPointer()
     {
         pointer = null;
+        chatHeaderPress = null;
         pressedWindow = movingWindow = null;
         capturedButtons = MouseButtonFlags.None;
         pointerActions.Clear();
@@ -957,6 +1045,7 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         windows.Clear();
         commandOwners.Clear();
         collecting = null;
+        parentDraws?.Clear();
         ranges.Clear();
         commandServer = null;
         backBuffer = null;

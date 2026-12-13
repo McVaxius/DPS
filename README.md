@@ -38,7 +38,9 @@ Custom Resolution's embedded settings remain owned by that provider.
 
 In **Hotkeys**, **Window + Size Load** restores the saved size and position each time. Set FFXIV to Windowed to use the separate **Borderless Fullscreen** hotkey on the current monitor. Press **Window + Size Load** to return to the saved placement. The **Window XY** tab shows current and saved placement and has expandable position, size, and saved-monitor editors.
 
-**FNW (Free Native Window)** starts off. Enable it to choose which on-screen game windows detach, or check **All addons** to detach them as they open. **Save enabled addon settings** remembers the selection between sessions. Set **Toggle FNW** in **Hotkeys** for quick access.
+**FNW (Free Native Window)** starts off. Enable it to choose which on-screen game windows detach, or check **All addons** to detach eligible windows as they open. Drag a detached window by its title bar to move it on the desktop. **Save enabled addon settings** remembers your choices between sessions. Bind **Toggle FNW** in **Hotkeys** for quick access.
+
+Check **Detach chat** separately for the main chat window and split chat tabs. Drag the chat tab name itself, such as **General** or **Battle**, to move the panel outside the game window. Use windowed or borderless mode with Dalamud viewports enabled.
 
 Open **Resolution**, select **XA Slave** or **Custom Resolution**, and install the selected provider if needed. XA Slave has its own scale and enable/disable buttons. Its toggle follows successful DPS requests in the current session; changes made directly in XA Slave are not reflected in that toggle state.
 

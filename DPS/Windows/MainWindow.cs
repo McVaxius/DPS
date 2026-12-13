@@ -947,6 +947,9 @@ public sealed class MainWindow : Window
             var all = nativeWindows.AllAddons;
             ImGui.BeginDisabled(!nativeWindows.Enabled);
             if (UiGui.Checkbox("All addons", ref all)) nativeWindows.SetAllAddons(all);
+            var chat = nativeWindows.IsSelected(FreeNativeWindowService.ChatAddonName);
+            if (UiGui.Checkbox("Detach chat", ref chat)) nativeWindows.SetSelected(FreeNativeWindowService.ChatAddonName, chat);
+            UiGui.TextWrapped("Drag the chat tab name itself, such as General or Battle, to move chat outside the game window.");
             ImGui.EndDisabled();
 
             var save = plugin.Configuration.SaveEnabledAddonSettings;
