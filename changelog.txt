@@ -1,3 +1,7 @@
+2026-12-13 - 3.0.0.2
+
+- Version bump after testing the detached-window fixes in 3.0.0.1.
+
 2026-12-13 - 3.0.0.1
 
 - Native menus and tooltips follow their detached windows.
