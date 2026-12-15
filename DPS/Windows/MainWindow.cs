@@ -546,8 +546,8 @@ public sealed class MainWindow : Window
             DrawHotkeyRow("Background", HotkeyTarget.Background, plugin.Configuration.BackgroundToggleHotkey);
             DrawHotkeyRow("Crowd", HotkeyTarget.Crowd, plugin.Configuration.CrowdToggleHotkey);
             DrawHotkeyRow("All Off", HotkeyTarget.AllOff, plugin.Configuration.AllOffHotkey);
-            DrawHotkeyRow("Window + Size Load", HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
-            DrawHotkeyRow("Recover Plugin Positions", HotkeyTarget.RecoverPluginPositions, plugin.Configuration.RecoverPluginPositionsHotkey);
+            DrawHotkeyRow("Window + Size Load (+ Plugin Positions)", HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
+            DrawHotkeyRow("Move All Plugin Windows to (1, 1)", HotkeyTarget.RecoverPluginPositions, plugin.Configuration.RecoverPluginPositionsHotkey);
             DrawHotkeyRow("Borderless Fullscreen", HotkeyTarget.BorderlessFullscreen, plugin.Configuration.BorderlessFullscreenHotkey);
             DrawHotkeyRow("Toggle FNW", HotkeyTarget.FreeNativeWindow, plugin.Configuration.FreeNativeWindowHotkey);
             DrawHotkeyRow("Resolution", HotkeyTarget.Resolution, plugin.Configuration.ResolutionToggleHotkey);
@@ -925,8 +925,8 @@ public sealed class MainWindow : Window
             HotkeyTarget.Background => "Background",
             HotkeyTarget.Crowd => "Crowd",
             HotkeyTarget.AllOff => "All Off",
-            HotkeyTarget.WindowPlacementAndSizeLoad => "Window + Size Load",
-            HotkeyTarget.RecoverPluginPositions => "Recover Plugin Positions",
+            HotkeyTarget.WindowPlacementAndSizeLoad => "Window + Size Load (+ Plugin Positions)",
+            HotkeyTarget.RecoverPluginPositions => "Move All Plugin Windows to (1, 1)",
             HotkeyTarget.BorderlessFullscreen => "Borderless Fullscreen",
             HotkeyTarget.FreeNativeWindow => "Toggle FNW",
             HotkeyTarget.Resolution => "Resolution",
@@ -1094,14 +1094,21 @@ public sealed class MainWindow : Window
 
         UiHelpers.SectionHeader("Plugin Positions");
         var restorePluginPositions = cfg.RestorePluginPositionsOnLoad;
-        if (UiGui.Checkbox("Restore plugin positions on DPS load", ref restorePluginPositions))
+        if (UiGui.Checkbox("Include plugin positions in layout loads", ref restorePluginPositions))
         {
             cfg.RestorePluginPositionsOnLoad = restorePluginPositions;
             cfg.Save();
         }
+        UiHelpers.Tooltip("Restore saved plugin positions on client load and with Window + Size Load.");
         if (UiHelpers.CompactButton("Save Plugin Positions", 180f))
             plugin.SavePluginPositions();
-        UiHelpers.Wrapped(UiText.F("Saved plugin windows: {0}", cfg.PluginWindowPositions.Count));
+        UiHelpers.SameLineIfFits(180f);
+        ImGui.BeginDisabled(plugin.SavedPluginPositionCount == 0);
+        if (UiHelpers.CompactButton("Load Plugin Positions", 180f))
+            plugin.LoadSavedPluginPositions();
+        ImGui.EndDisabled();
+        UiHelpers.Wrapped(UiText.F("Saved plugin windows: {0}", plugin.SavedPluginPositionCount));
+        UiHelpers.Wrapped(plugin.PluginPositionStatus);
 
         UiHelpers.SectionHeader("Last Action");
         UiHelpers.Wrapped(plugin.WindowPlacementService.Status);

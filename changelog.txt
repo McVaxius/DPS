@@ -1,3 +1,10 @@
+2026-12-15 - 4.0.0.2
+
+- **Fixed** an ImGui crash that could occur when restoring plugin positions with **Window + Size Load**.
+- **Updated** **Window + Size Load (+ Plugin Positions)** to restore plugin positions when **Include plugin positions in layout loads** is enabled.
+- **Added** **Load Plugin Positions** in **Window XY** and support for saving and restoring QoLBar anchors.
+- **Renamed** the recovery hotkey to **Move All Plugin Windows to (1, 1)**.
+
 2026-12-14 - 4.0.0.1
 
 - **Added** **Save Plugin Positions** in **Window XY**. It saves one layout with positions and monitor assignments for floating plugin windows.

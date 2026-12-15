@@ -474,7 +474,7 @@
   <data name="K467" xml:space="preserve"><value>WAIT</value></data>
   <data name="K468" xml:space="preserve"><value>Width</value></data>
   <data name="K469" xml:space="preserve"><value>Window</value></data>
-  <data name="K470" xml:space="preserve"><value>Window + Size Load</value></data>
+  <data name="K470" xml:space="preserve"><value>Window + Size Load (+ Plugin Positions)</value></data>
   <data name="K471" xml:space="preserve"><value>Window + size load failed before size restore: {0}</value></data>
   <data name="K472" xml:space="preserve"><value>Window Position Setup</value></data>
   <data name="K473" xml:space="preserve"><value>Window XY</value></data>
@@ -672,9 +672,19 @@
   <data name="NativeWindowHotkey" xml:space="preserve"><value>Toggle FNW</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Duty Finder</value></data>
   <data name="PluginPositions" xml:space="preserve"><value>Plugin Positions</value></data>
-  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Restore plugin positions on DPS load</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Include plugin positions in layout loads</value></data>
   <data name="SavePluginPositions" xml:space="preserve"><value>Save Plugin Positions</value></data>
   <data name="SavedPluginWindowsCount" xml:space="preserve"><value>Saved plugin windows: {0}</value></data>
-  <data name="RecoverPluginPositions" xml:space="preserve"><value>Recover Plugin Positions</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>Move All Plugin Windows to (1, 1)</value></data>
   <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>Restore the saved game window and plugin positions.</value></data>
+  <data name="LoadPluginPositions" xml:space="preserve"><value>Load Plugin Positions</value></data>
+  <data name="RestorePluginPositionsOnLoadTip" xml:space="preserve"><value>Restore saved plugin positions on client load and with Window + Size Load.</value></data>
+  <data name="PluginPositionsIdle" xml:space="preserve"><value>Plugin positions idle.</value></data>
+  <data name="PluginPositionsNoWindowsToSave" xml:space="preserve"><value>No plugin windows were available to save.</value></data>
+  <data name="PluginPositionsSaved" xml:space="preserve"><value>Plugin positions saved.</value></data>
+  <data name="PluginPositionsNoSaved" xml:space="preserve"><value>No saved plugin positions.</value></data>
+  <data name="PluginPositionsMoveQueued" xml:space="preserve"><value>Plugin window move to (1, 1) queued.</value></data>
+  <data name="PluginPositionsNoWindowsToMove" xml:space="preserve"><value>No plugin windows were available to move.</value></data>
+  <data name="PluginPositionsRestoreQueued" xml:space="preserve"><value>Saved plugin positions queued for restore.</value></data>
+  <data name="PluginPositionsRestoreUnavailable" xml:space="preserve"><value>Saved plugin positions could not be restored.</value></data>
 </root>

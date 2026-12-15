@@ -64,6 +64,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly AdvancedWindow advancedWindow;
     private readonly DetachedWindowsService? detachedWindows;
+    private readonly PluginWindowLayout pluginWindowLayout = new();
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
     internal FreeNativeWindowService FreeNativeWindows { get; }
     private readonly Random backgroundRecoveryRandom = new();
@@ -95,6 +96,8 @@ public sealed class Plugin : IDalamudPlugin
     private bool startupAutoApplyCompleted;
     private bool startupPluginPositionsHandled;
     private int pluginPositionRequest;
+    internal int SavedPluginPositionCount => Configuration.PluginWindowPositions.Count + Configuration.QoLBarPositions.Count;
+    internal string PluginPositionStatus { get; private set; } = "Plugin positions idle.";
 
     private enum PluginPositionRequest { None, Restore, Recover }
     private DateTime nextStartupPreloadWarningUtc = DateTime.MinValue;
@@ -147,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.BorderlessFullscreenHotkey ??= new HotkeyBinding();
         Configuration.RecoverPluginPositionsHotkey ??= new HotkeyBinding();
         Configuration.PluginWindowPositions ??= [];
+        Configuration.QoLBarPositions ??= [];
         Configuration.FreeNativeWindowHotkey ??= new HotkeyBinding();
         Configuration.EnabledNativeAddons ??= new(StringComparer.Ordinal);
         if (!Enum.IsDefined(Configuration.RenderTrim.MainViewMode))
@@ -279,6 +283,7 @@ public sealed class Plugin : IDalamudPlugin
         TextureRedirectService.Dispose();
         ActorSuppressionService.ShowAll();
         PluginInterface.UiBuilder.Draw -= DrawUi;
+        pluginWindowLayout.Dispose();
         FreeNativeWindows.Dispose();
         detachedWindows?.Dispose();
         Appearance.Dispose();
@@ -300,10 +305,32 @@ public sealed class Plugin : IDalamudPlugin
     internal void SavePluginPositions()
     {
         var positions = PluginWindowLayout.Capture();
-        if (positions.Count == 0)
+        var qolBars = WithQoLBarLayout(QoLBarLayout.Capture, new List<SavedQoLBarPosition>());
+        foreach (var bar in qolBars)
+            positions.Remove(QoLBarLayout.WindowId(bar.Index));
+        if (positions.Count == 0 && qolBars.Count == 0)
+        {
+            PluginPositionStatus = "No plugin windows were available to save.";
             return;
+        }
+
         Configuration.PluginWindowPositions = positions;
+        if (qolBars.Count != 0)
+            Configuration.QoLBarPositions = qolBars;
         Configuration.Save();
+        PluginPositionStatus = "Plugin positions saved.";
+        Log.Information("[DPS] Saved positions for {Count} plugin windows.", SavedPluginPositionCount);
+    }
+
+    internal void LoadSavedPluginPositions()
+    {
+        if (SavedPluginPositionCount == 0)
+        {
+            PluginPositionStatus = "No saved plugin positions.";
+            return;
+        }
+
+        Interlocked.Exchange(ref pluginPositionRequest, (int)PluginPositionRequest.Restore);
     }
 
     private void ApplyPluginPositions()
@@ -317,9 +344,35 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         if (request == PluginPositionRequest.Recover)
-            PluginWindowLayout.Recover();
-        else if (request == PluginPositionRequest.Restore && Configuration.PluginWindowPositions.Count != 0)
-            PluginWindowLayout.Restore(Configuration.PluginWindowPositions);
+        {
+            var count = pluginWindowLayout.Recover();
+            WithQoLBarLayout(QoLBarLayout.Recover, 0);
+            PluginPositionStatus = count > 0 ? "Plugin window move to (1, 1) queued." : "No plugin windows were available to move.";
+            Log.Information("[DPS] Queued move to (1, 1) for {Count} plugin windows.", count);
+        }
+        else if (request == PluginPositionRequest.Restore && SavedPluginPositionCount != 0)
+        {
+            var handled = WithQoLBarLayout(() => QoLBarLayout.Restore(Configuration.QoLBarPositions), new HashSet<uint>());
+            var count = pluginWindowLayout.Restore(Configuration.PluginWindowPositions, handled);
+            PluginPositionStatus = count != 0 || handled.Count != 0
+                ? "Saved plugin positions queued for restore."
+                : "Saved plugin positions could not be restored.";
+            Log.Information("[DPS] Plugin position load queued {Count} ImGui windows and matched {QoLBarIds} QoLBar window IDs.",
+                count, handled.Count);
+        }
+    }
+
+    private static T WithQoLBarLayout<T>(Func<T> action, T fallback)
+    {
+        try
+        {
+            return action();
+        }
+        catch (Exception error)
+        {
+            Log.Warning(error, "[DPS] Could not access the live QoLBar positions.");
+            return fallback;
+        }
     }
 
     public void ToggleMainUi() => mainWindow.Toggle();
@@ -431,8 +484,6 @@ public sealed class Plugin : IDalamudPlugin
 
     public bool LoadSavedWindowPlacementAndSize(string source)
     {
-        if (Configuration.PluginWindowPositions.Count != 0)
-            Interlocked.Exchange(ref pluginPositionRequest, (int)PluginPositionRequest.Restore);
         var placement = Configuration.WindowPlacement;
         if (placement == null)
         {
@@ -452,7 +503,11 @@ public sealed class Plugin : IDalamudPlugin
         var loaded = WindowPlacementService.TryRestorePositionAndSize(placement, out var result);
         WindowPlacementService.SetStatus(result);
         if (loaded)
+        {
+            if (Configuration.RestorePluginPositionsOnLoad)
+                LoadSavedPluginPositions();
             Log.Information("[DPS] Game window placement + size loaded via {Source}: {Status}", source, result);
+        }
         else
             Log.Warning("[DPS] Game window placement + size load failed via {Source}: {Status}", source, result);
 

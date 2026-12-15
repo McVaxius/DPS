@@ -1,89 +1,182 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Hooking;
 
 namespace DPS.Services;
 
 public sealed record SavedPluginWindowPosition(int X, int Y, uint ViewportId, string? MonitorDevicePath);
 
-internal static unsafe class PluginWindowLayout
+internal sealed unsafe class PluginWindowLayout : IDisposable
 {
+    private const ImGuiWindowFlags TransientWindows =
+        ImGuiWindowFlags.ChildWindow | ImGuiWindowFlags.Popup | ImGuiWindowFlags.Tooltip;
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate byte BeginWindow(nint name, nint open, ImGuiWindowFlags flags);
+
+    private readonly Dictionary<uint, (Vector2 Position, uint Viewport)> pending = [];
+    private Hook<BeginWindow>? beginHook;
+    private delegate* unmanaged[Cdecl]<nint, nuint, uint, uint> hashName;
+    private nint context;
+    private bool hookUnavailable;
+
     internal static Dictionary<uint, SavedPluginWindowPosition> Capture()
     {
         var saved = new Dictionary<uint, SavedPluginWindowPosition>();
         var monitors = WindowPlacementService.EnumerateAvailableMonitors();
         var main = ImGui.GetMainViewport();
-        foreach (var id in SavedWindowIds())
+
+        foreach (var id in IniWindowIds())
         {
             var settings = ImGuiP.FindWindowSettings(id);
             if (settings.IsNull || settings.DockId != 0 || !CanMove(ImGuiP.FindWindowByID(id)))
                 continue;
 
-            var position = new Vector2(settings.Pos.X, settings.Pos.Y);
-            if (settings.ViewportId == 0 || settings.ViewportId == main.ID)
-            {
-                saved[id] = new((int)position.X, (int)position.Y, 0, null);
-                continue;
-            }
-
-            position += new Vector2(settings.ViewportPos.X, settings.ViewportPos.Y);
-            var monitor = monitors.FirstOrDefault(m => position.X >= m.Left && position.X < m.Right
-                && position.Y >= m.Top && position.Y < m.Bottom);
-            if (monitor != null)
-                position -= new Vector2(monitor.Left, monitor.Top);
-            saved[id] = new((int)position.X, (int)position.Y, settings.ViewportId, monitor?.MonitorDevicePath);
+            var offset = new Vector2(settings.Pos.X, settings.Pos.Y);
+            saved[id] = settings.ViewportId == 0 || settings.ViewportId == main.ID
+                ? SavePosition(offset, 0, null)
+                : SaveDetached(offset + new Vector2(settings.ViewportPos.X, settings.ViewportPos.Y), settings.ViewportId, monitors);
         }
+
+        // A plugin can opt out of ImGui's ini file and still own a real window.
+        var windows = ImGui.GetCurrentContext().Windows;
+        for (var i = 0; i < windows.Size; i++)
+        {
+            var window = windows[i];
+            if (window.IsNull || !CanMove(window) || (!window.Active && !window.WasActive))
+                continue;
+
+            var viewportId = window.Viewport.IsNull ? main.ID : window.Viewport.ImGuiViewport.ID;
+            saved[window.ID] = viewportId == main.ID || viewportId == 0
+                ? SavePosition(window.Pos - main.Pos, 0, null)
+                : SaveDetached(window.Pos, viewportId, monitors);
+        }
+
         return saved;
     }
 
-    internal static void Restore(IReadOnlyDictionary<uint, SavedPluginWindowPosition> saved)
+    internal int Restore(IReadOnlyDictionary<uint, SavedPluginWindowPosition> saved, IReadOnlySet<uint> handledByOwner)
     {
+        pending.Clear();
+        if (saved.Count == 0 || !EnsureHook())
+            return 0;
+
         var monitors = WindowPlacementService.EnumerateAvailableMonitors();
         var main = ImGui.GetMainViewport();
         var viewports = (ImGui.GetIO().ConfigFlags & ImGuiConfigFlags.ViewportsEnable) != 0;
+
         foreach (var (id, savedPosition) in saved)
         {
-            var position = new Vector2(savedPosition.X, savedPosition.Y);
-            if (savedPosition.ViewportId == 0)
-            {
-                position = Vector2.Clamp(position, Vector2.Zero, Vector2.Max(Vector2.Zero, main.Size - new Vector2(32)));
-                Move(id, main.Pos + position, 0);
+            if (handledByOwner.Contains(id))
                 continue;
-            }
 
-            if (viewports && savedPosition.MonitorDevicePath is { Length: > 0 } device)
+            var offset = new Vector2(savedPosition.X, savedPosition.Y);
+            if (viewports && savedPosition.ViewportId != 0)
             {
-                var monitor = monitors.FirstOrDefault(m => string.Equals(m.MonitorDevicePath, device, StringComparison.OrdinalIgnoreCase));
+                var monitor = savedPosition.MonitorDevicePath is { Length: > 0 } device
+                    ? monitors.FirstOrDefault(m => string.Equals(m.MonitorDevicePath, device, StringComparison.OrdinalIgnoreCase))
+                    : null;
                 if (monitor != null)
                 {
-                    position.X = monitor.Left + Math.Clamp(position.X, 0, Math.Max(0, monitor.Right - monitor.Left - 32));
-                    position.Y = monitor.Top + Math.Clamp(position.Y, 0, Math.Max(0, monitor.Bottom - monitor.Top - 32));
-                    Move(id, position, savedPosition.ViewportId);
+                    var origin = new Vector2(monitor.Left, monitor.Top);
+                    var size = new Vector2(monitor.Right - monitor.Left, monitor.Bottom - monitor.Top);
+                    pending[id] = (origin + ClampOffset(offset, size), 0);
+                    continue;
+                }
+
+                if (savedPosition.MonitorDevicePath is null && IsOnDesktop(offset))
+                {
+                    pending[id] = (offset, 0);
                     continue;
                 }
             }
-            else if (viewports && IsOnDesktop(position))
-            {
-                Move(id, position, savedPosition.ViewportId);
-                continue;
-            }
 
-            Move(id, main.Pos + Vector2.One, 0);
+            pending[id] = (main.Pos + ClampOffset(offset, main.Size), main.ID);
         }
-        ImGuiP.MarkIniSettingsDirty();
+
+        return pending.Count;
     }
 
-    internal static void Recover()
+    internal int Recover()
     {
-        var position = ImGui.GetMainViewport().Pos + Vector2.One;
-        foreach (var id in SavedWindowIds())
-            Move(id, position, 0);
-        ImGuiP.MarkIniSettingsDirty();
+        pending.Clear();
+        if (!EnsureHook())
+            return 0;
+
+        var main = ImGui.GetMainViewport();
+        foreach (var id in Capture().Keys)
+            pending[id] = (main.Pos + Vector2.One, main.ID);
+        return pending.Count;
     }
 
-    private static IEnumerable<uint> SavedWindowIds()
+    private bool EnsureHook()
     {
-        // Ask ImGui to synchronize the live positions with its own settings.
-        // The window records also include windows that are currently closed.
+        var current = ImGui.GetCurrentContext();
+        if (current.IsNull || hookUnavailable)
+            return false;
+
+        context = (nint)current.Handle;
+        if (beginHook != null)
+            return true;
+
+        var library = GetModuleHandleW("cimgui.dll");
+        if (library == 0 || !NativeLibrary.TryGetExport(library, "igBegin", out var begin)
+            || !NativeLibrary.TryGetExport(library, "igImHashStr", out var hash))
+        {
+            hookUnavailable = true;
+            Plugin.Log.Warning("[DPS] Plugin window positioning is unavailable in this ImGui build.");
+            return false;
+        }
+
+        try
+        {
+            hashName = (delegate* unmanaged[Cdecl]<nint, nuint, uint, uint>)hash;
+            beginHook = Plugin.GameInteropProvider.HookFromAddress<BeginWindow>(begin, OnBeginWindow);
+            beginHook.Enable();
+            return true;
+        }
+        catch (Exception error)
+        {
+            beginHook?.Dispose();
+            beginHook = null;
+            hookUnavailable = true;
+            Plugin.Log.Warning(error, "[DPS] Could not attach plugin window positioning to ImGui.");
+            return false;
+        }
+    }
+
+    private byte OnBeginWindow(nint name, nint open, ImGuiWindowFlags flags)
+    {
+        if (pending.Count != 0 && name != 0 && (flags & TransientWindows) == 0
+            && (nint)ImGui.GetCurrentContext().Handle == context)
+        {
+            var id = hashName(name, 0, 0);
+            if (pending.TryGetValue(id, out var move))
+            {
+                var window = ImGuiP.FindWindowByID(id);
+                if (CanMove(window) && (window.IsNull || window.LastFrameActive != ImGui.GetFrameCount()))
+                {
+                    pending.Remove(id);
+                    if (move.Viewport != 0 && (ImGui.GetIO().ConfigFlags & ImGuiConfigFlags.ViewportsEnable) != 0)
+                        ImGui.SetNextWindowViewport(move.Viewport);
+                    // ImGui chooses and updates its own viewport before emitting draw lists.
+                    ImGui.SetNextWindowPos(move.Position, ImGuiCond.Always);
+                }
+            }
+        }
+
+        return beginHook!.Original(name, open, flags);
+    }
+
+    public void Dispose()
+    {
+        beginHook?.Dispose();
+        pending.Clear();
+    }
+
+    private static IEnumerable<uint> IniWindowIds()
+    {
         using var reader = new StringReader(ImGui.SaveIniSettingsToMemory());
         const string header = "[Window][";
         while (reader.ReadLine() is { } line)
@@ -92,9 +185,23 @@ internal static unsafe class PluginWindowLayout
     }
 
     private static bool CanMove(ImGuiWindowPtr window)
-        => window.IsNull || (!window.IsFallbackWindow && !window.DockIsActive
-            && (window.Flags & (ImGuiWindowFlags.ChildWindow | ImGuiWindowFlags.Popup | ImGuiWindowFlags.Tooltip
-                | ImGuiWindowFlags.NoSavedSettings)) == 0);
+        => window.IsNull || (!window.IsFallbackWindow && !window.DockIsActive && window.DockId == 0
+            && (window.Flags & TransientWindows) == 0);
+
+    private static SavedPluginWindowPosition SaveDetached(Vector2 position, uint viewportId, IReadOnlyList<WindowPlacementMonitor> monitors)
+    {
+        var monitor = monitors.FirstOrDefault(m => position.X >= m.Left && position.X < m.Right
+            && position.Y >= m.Top && position.Y < m.Bottom);
+        return monitor == null
+            ? SavePosition(position, viewportId, null)
+            : SavePosition(position - new Vector2(monitor.Left, monitor.Top), viewportId, monitor.MonitorDevicePath);
+    }
+
+    private static SavedPluginWindowPosition SavePosition(Vector2 position, uint viewportId, string? monitor)
+        => new((int)position.X, (int)position.Y, viewportId, monitor);
+
+    private static Vector2 ClampOffset(Vector2 offset, Vector2 size)
+        => Vector2.Clamp(offset, Vector2.Zero, Vector2.Max(Vector2.Zero, size - new Vector2(32)));
 
     private static bool IsOnDesktop(Vector2 position)
     {
@@ -109,44 +216,6 @@ internal static unsafe class PluginWindowLayout
         return false;
     }
 
-    private static void Move(uint id, Vector2 position, uint viewportId)
-    {
-        var main = ImGui.GetMainViewport();
-        var window = ImGuiP.FindWindowByID(id);
-        var settings = ImGuiP.FindWindowSettings(id);
-        if (!CanMove(window) || settings.IsNull || settings.DockId != 0)
-            return;
-
-        if (!window.IsNull)
-        {
-            if (viewportId == 0)
-            {
-                ImGuiP.SetWindowViewport(window, new ImGuiViewportPPtr((ImGuiViewportP*)main.Handle));
-                window.ViewportPos = main.Pos;
-            }
-            else if (window.ViewportOwned && !window.Viewport.IsNull)
-            {
-                window.Viewport.ImGuiViewport.Pos = position;
-                window.ViewportPos = position;
-                viewportId = window.ViewportId;
-            }
-            else
-            {
-                // Begin can recreate the saved viewport when its live pointer is absent.
-                window.Viewport = ImGuiViewportPPtr.Null;
-                window.ViewportOwned = false;
-                window.ViewportId = viewportId;
-                window.ViewportPos = position;
-            }
-            ImGuiP.SetWindowPos(window, position, ImGuiCond.Always);
-        }
-
-        settings.Pos = viewportId == 0 ? ToIniPosition(position - main.Pos) : default;
-        settings.ViewportId = viewportId;
-        settings.ViewportPos = viewportId == 0 ? default : ToIniPosition(position);
-    }
-
-    private static ImVec2Ih ToIniPosition(Vector2 position) => new(
-        (short)Math.Clamp(position.X, short.MinValue, short.MaxValue),
-        (short)Math.Clamp(position.Y, short.MinValue, short.MaxValue));
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern nint GetModuleHandleW(string moduleName);
 }

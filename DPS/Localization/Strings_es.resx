@@ -474,7 +474,7 @@
   <data name="K467" xml:space="preserve"><value>ESPERANDO</value></data>
   <data name="K468" xml:space="preserve"><value>Ancho</value></data>
   <data name="K469" xml:space="preserve"><value>Ventana</value></data>
-  <data name="K470" xml:space="preserve"><value>Cargar ventana + tamaño</value></data>
+  <data name="K470" xml:space="preserve"><value>Cargar ventana + tamaño (+ Posiciones de plugins)</value></data>
   <data name="K471" xml:space="preserve"><value>Carga de ventana + tamaño falló antes de restaurar tamaño: {0}</value></data>
   <data name="K472" xml:space="preserve"><value>Configuración de posición de ventana</value></data>
   <data name="K473" xml:space="preserve"><value>Ventana XY</value></data>
@@ -672,9 +672,19 @@
   <data name="NativeWindowHotkey" xml:space="preserve"><value>Alternar FNW</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Buscador de deberes</value></data>
   <data name="PluginPositions" xml:space="preserve"><value>Posiciones de plugins</value></data>
-  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Restaurar posiciones de plugins al cargar DPS</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Incluir las posiciones de los plugins al cargar</value></data>
   <data name="SavePluginPositions" xml:space="preserve"><value>Guardar posiciones de plugins</value></data>
   <data name="SavedPluginWindowsCount" xml:space="preserve"><value>Ventanas de plugins guardadas: {0}</value></data>
-  <data name="RecoverPluginPositions" xml:space="preserve"><value>Recuperar posiciones de plugins</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>Mover todas las ventanas de plugins a (1, 1)</value></data>
   <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>Restaura la ventana del juego y las posiciones de plugins guardadas.</value></data>
+  <data name="LoadPluginPositions" xml:space="preserve"><value>Cargar posiciones de plugins</value></data>
+  <data name="RestorePluginPositionsOnLoadTip" xml:space="preserve"><value>Restaura las posiciones de los plugins al iniciar el cliente y con Cargar ventana y tamaño.</value></data>
+  <data name="PluginPositionsIdle" xml:space="preserve"><value>Posiciones de plugins listas.</value></data>
+  <data name="PluginPositionsNoWindowsToSave" xml:space="preserve"><value>No hay ventanas de plugins para guardar.</value></data>
+  <data name="PluginPositionsSaved" xml:space="preserve"><value>Posiciones de plugins guardadas.</value></data>
+  <data name="PluginPositionsNoSaved" xml:space="preserve"><value>No hay posiciones de plugins guardadas.</value></data>
+  <data name="PluginPositionsMoveQueued" xml:space="preserve"><value>Movimiento de las ventanas de plugins a (1, 1) en cola.</value></data>
+  <data name="PluginPositionsNoWindowsToMove" xml:space="preserve"><value>No hay ventanas de plugins para mover.</value></data>
+  <data name="PluginPositionsRestoreQueued" xml:space="preserve"><value>Restauración de las posiciones de plugins en cola.</value></data>
+  <data name="PluginPositionsRestoreUnavailable" xml:space="preserve"><value>No se pudieron restaurar las posiciones de plugins.</value></data>
 </root>

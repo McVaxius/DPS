@@ -474,7 +474,7 @@
   <data name="K467" xml:space="preserve"><value>WARTET</value></data>
   <data name="K468" xml:space="preserve"><value>Breite</value></data>
   <data name="K469" xml:space="preserve"><value>Fenster</value></data>
-  <data name="K470" xml:space="preserve"><value>Fenster + Größe laden</value></data>
+  <data name="K470" xml:space="preserve"><value>Fenster + Größe laden (+ Plugin-Positionen)</value></data>
   <data name="K471" xml:space="preserve"><value>Fenster + Größe vor Größenwiederherstellung fehlgeschlagen: {0}</value></data>
   <data name="K472" xml:space="preserve"><value>Fensterposition einrichten</value></data>
   <data name="K473" xml:space="preserve"><value>Fenster XY</value></data>
@@ -672,9 +672,19 @@
   <data name="NativeWindowHotkey" xml:space="preserve"><value>FNW umschalten</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Inhaltssuche</value></data>
   <data name="PluginPositions" xml:space="preserve"><value>Plugin-Positionen</value></data>
-  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Plugin-Positionen beim Laden von DPS wiederherstellen</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Plugin-Positionen beim Laden einschließen</value></data>
   <data name="SavePluginPositions" xml:space="preserve"><value>Plugin-Positionen speichern</value></data>
   <data name="SavedPluginWindowsCount" xml:space="preserve"><value>Gespeicherte Plugin-Fenster: {0}</value></data>
-  <data name="RecoverPluginPositions" xml:space="preserve"><value>Plugin-Positionen zurückholen</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>Alle Plugin-Fenster auf (1, 1) verschieben</value></data>
   <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>Gespeichertes Spielfenster und Plugin-Positionen wiederherstellen.</value></data>
+  <data name="LoadPluginPositions" xml:space="preserve"><value>Plugin-Positionen laden</value></data>
+  <data name="RestorePluginPositionsOnLoadTip" xml:space="preserve"><value>Gespeicherte Plugin-Positionen beim Clientstart und mit Fenster + Größe laden wiederherstellen.</value></data>
+  <data name="PluginPositionsIdle" xml:space="preserve"><value>Plugin-Positionen bereit.</value></data>
+  <data name="PluginPositionsNoWindowsToSave" xml:space="preserve"><value>Keine Plugin-Fenster zum Speichern verfügbar.</value></data>
+  <data name="PluginPositionsSaved" xml:space="preserve"><value>Plugin-Positionen gespeichert.</value></data>
+  <data name="PluginPositionsNoSaved" xml:space="preserve"><value>Keine gespeicherten Plugin-Positionen.</value></data>
+  <data name="PluginPositionsMoveQueued" xml:space="preserve"><value>Verschieben der Plugin-Fenster auf (1, 1) vorgemerkt.</value></data>
+  <data name="PluginPositionsNoWindowsToMove" xml:space="preserve"><value>Keine Plugin-Fenster zum Verschieben verfügbar.</value></data>
+  <data name="PluginPositionsRestoreQueued" xml:space="preserve"><value>Wiederherstellung der Plugin-Positionen vorgemerkt.</value></data>
+  <data name="PluginPositionsRestoreUnavailable" xml:space="preserve"><value>Gespeicherte Plugin-Positionen konnten nicht wiederhergestellt werden.</value></data>
 </root>

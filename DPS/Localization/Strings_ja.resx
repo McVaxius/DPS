@@ -474,7 +474,7 @@
   <data name="K467" xml:space="preserve"><value>待機</value></data>
   <data name="K468" xml:space="preserve"><value>幅</value></data>
   <data name="K469" xml:space="preserve"><value>ウィンドウ</value></data>
-  <data name="K470" xml:space="preserve"><value>ウィンドウとサイズを読み込み</value></data>
+  <data name="K470" xml:space="preserve"><value>ウィンドウとサイズを読み込み (+ プラグインの位置)</value></data>
   <data name="K471" xml:space="preserve"><value>サイズ復元前にウィンドウとサイズの読み込みに失敗：{0}</value></data>
   <data name="K472" xml:space="preserve"><value>ウィンドウ位置の設定</value></data>
   <data name="K473" xml:space="preserve"><value>ウィンドウXY</value></data>
@@ -672,9 +672,19 @@
   <data name="NativeWindowHotkey" xml:space="preserve"><value>FNWを切り替え</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>コンテンツファインダー</value></data>
   <data name="PluginPositions" xml:space="preserve"><value>プラグインの位置</value></data>
-  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>DPS の読み込み時にプラグインの位置を復元</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>レイアウトの読み込みにプラグインの位置も含める</value></data>
   <data name="SavePluginPositions" xml:space="preserve"><value>プラグインの位置を保存</value></data>
   <data name="SavedPluginWindowsCount" xml:space="preserve"><value>保存済みプラグインウィンドウ: {0}</value></data>
-  <data name="RecoverPluginPositions" xml:space="preserve"><value>プラグインウィンドウを左上に戻す</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>すべてのプラグインウィンドウを (1, 1) に移動</value></data>
   <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>保存したゲームウィンドウとプラグインの位置を復元します。</value></data>
+  <data name="LoadPluginPositions" xml:space="preserve"><value>プラグインの位置を読み込む</value></data>
+  <data name="RestorePluginPositionsOnLoadTip" xml:space="preserve"><value>クライアント起動時とウィンドウ・サイズ読み込み時に、保存したプラグインの位置を復元します。</value></data>
+  <data name="PluginPositionsIdle" xml:space="preserve"><value>プラグインの位置は待機中です。</value></data>
+  <data name="PluginPositionsNoWindowsToSave" xml:space="preserve"><value>保存できるプラグインウィンドウがありません。</value></data>
+  <data name="PluginPositionsSaved" xml:space="preserve"><value>プラグインの位置を保存しました。</value></data>
+  <data name="PluginPositionsNoSaved" xml:space="preserve"><value>保存済みのプラグイン位置がありません。</value></data>
+  <data name="PluginPositionsMoveQueued" xml:space="preserve"><value>プラグインウィンドウを (1, 1) に移動するよう予約しました。</value></data>
+  <data name="PluginPositionsNoWindowsToMove" xml:space="preserve"><value>移動できるプラグインウィンドウがありません。</value></data>
+  <data name="PluginPositionsRestoreQueued" xml:space="preserve"><value>保存したプラグイン位置の復元を予約しました。</value></data>
+  <data name="PluginPositionsRestoreUnavailable" xml:space="preserve"><value>保存したプラグイン位置を復元できませんでした。</value></data>
 </root>

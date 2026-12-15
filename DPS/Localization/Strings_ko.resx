@@ -474,7 +474,7 @@
   <data name="K467" xml:space="preserve"><value>대기</value></data>
   <data name="K468" xml:space="preserve"><value>너비</value></data>
   <data name="K469" xml:space="preserve"><value>창</value></data>
-  <data name="K470" xml:space="preserve"><value>창 및 크기 불러오기</value></data>
+  <data name="K470" xml:space="preserve"><value>창 및 크기 불러오기 (+ 플러그인 위치)</value></data>
   <data name="K471" xml:space="preserve"><value>크기 복원 전 창 및 크기 불러오기 실패: {0}</value></data>
   <data name="K472" xml:space="preserve"><value>창 위치 설정</value></data>
   <data name="K473" xml:space="preserve"><value>창 XY</value></data>
@@ -672,9 +672,19 @@
   <data name="NativeWindowHotkey" xml:space="preserve"><value>FNW 전환</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>임무 찾기</value></data>
   <data name="PluginPositions" xml:space="preserve"><value>플러그인 위치</value></data>
-  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>DPS를 불러올 때 플러그인 위치 복원</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>레이아웃을 불러올 때 플러그인 위치 포함</value></data>
   <data name="SavePluginPositions" xml:space="preserve"><value>플러그인 위치 저장</value></data>
   <data name="SavedPluginWindowsCount" xml:space="preserve"><value>저장된 플러그인 창: {0}</value></data>
-  <data name="RecoverPluginPositions" xml:space="preserve"><value>플러그인 창을 왼쪽 위로 이동</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>모든 플러그인 창을 (1, 1)로 이동</value></data>
   <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>저장한 게임 창과 플러그인 위치를 복원합니다.</value></data>
+  <data name="LoadPluginPositions" xml:space="preserve"><value>플러그인 위치 불러오기</value></data>
+  <data name="RestorePluginPositionsOnLoadTip" xml:space="preserve"><value>클라이언트 시작 및 창과 크기 불러오기 시 저장한 플러그인 위치를 복원합니다.</value></data>
+  <data name="PluginPositionsIdle" xml:space="preserve"><value>플러그인 위치 대기 중.</value></data>
+  <data name="PluginPositionsNoWindowsToSave" xml:space="preserve"><value>저장할 플러그인 창이 없습니다.</value></data>
+  <data name="PluginPositionsSaved" xml:space="preserve"><value>플러그인 위치를 저장했습니다.</value></data>
+  <data name="PluginPositionsNoSaved" xml:space="preserve"><value>저장한 플러그인 위치가 없습니다.</value></data>
+  <data name="PluginPositionsMoveQueued" xml:space="preserve"><value>플러그인 창을 (1, 1)로 이동하도록 예약했습니다.</value></data>
+  <data name="PluginPositionsNoWindowsToMove" xml:space="preserve"><value>이동할 플러그인 창이 없습니다.</value></data>
+  <data name="PluginPositionsRestoreQueued" xml:space="preserve"><value>저장한 플러그인 위치 복원을 예약했습니다.</value></data>
+  <data name="PluginPositionsRestoreUnavailable" xml:space="preserve"><value>저장한 플러그인 위치를 복원할 수 없습니다.</value></data>
 </root>
