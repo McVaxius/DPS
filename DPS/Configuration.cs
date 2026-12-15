@@ -82,6 +82,7 @@ public class Configuration : IPluginConfiguration
     public HotkeyBinding CrowdToggleHotkey { get; set; } = new();
     public HotkeyBinding AllOffHotkey { get; set; } = new();
     public HotkeyBinding WindowPlacementAndSizeLoadHotkey { get; set; } = new();
+    public HotkeyBinding RecoverPluginPositionsHotkey { get; set; } = new();
     public HotkeyBinding BorderlessFullscreenHotkey { get; set; } = new();
     public HotkeyBinding FreeNativeWindowHotkey { get; set; } = new();
     public ResolutionProvider ResolutionProvider { get; set; }
@@ -97,6 +98,8 @@ public class Configuration : IPluginConfiguration
     public bool WindowPlacementAutoLoadEnabled { get; set; }
     public bool WindowSizeAutoLoadEnabled { get; set; }
     public SavedWindowPlacement? WindowPlacement { get; set; }
+    public Dictionary<uint, SavedPluginWindowPosition> PluginWindowPositions { get; set; } = [];
+    public bool RestorePluginPositionsOnLoad { get; set; }
 
     public void Save()
         => Plugin.PluginInterface.SavePluginConfig(this);

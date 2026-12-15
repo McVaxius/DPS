@@ -78,6 +78,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool crowdHotkeyDown;
     private bool allOffHotkeyDown;
     private bool windowPlacementAndSizeLoadHotkeyDown;
+    private bool recoverPluginPositionsHotkeyDown;
     private bool borderlessFullscreenHotkeyDown;
     private bool freeNativeWindowHotkeyDown;
     private bool resolutionToggleHotkeyDown;
@@ -92,6 +93,10 @@ public sealed class Plugin : IDalamudPlugin
     private int startupWindowSizeRestoreFailedAttempts;
     private string startupWindowSizeRestoreLastFailure = string.Empty;
     private bool startupAutoApplyCompleted;
+    private bool startupPluginPositionsHandled;
+    private int pluginPositionRequest;
+
+    private enum PluginPositionRequest { None, Restore, Recover }
     private DateTime nextStartupPreloadWarningUtc = DateTime.MinValue;
 
     public Plugin()
@@ -140,6 +145,8 @@ public sealed class Plugin : IDalamudPlugin
         var changed = false;
         Configuration.RenderTrim ??= new RenderTrimConfiguration();
         Configuration.BorderlessFullscreenHotkey ??= new HotkeyBinding();
+        Configuration.RecoverPluginPositionsHotkey ??= new HotkeyBinding();
+        Configuration.PluginWindowPositions ??= [];
         Configuration.FreeNativeWindowHotkey ??= new HotkeyBinding();
         Configuration.EnabledNativeAddons ??= new(StringComparer.Ordinal);
         if (!Enum.IsDefined(Configuration.RenderTrim.MainViewMode))
@@ -285,8 +292,34 @@ public sealed class Plugin : IDalamudPlugin
     private void DrawUi()
     {
         detachedWindows?.UpdateBackend();
+        ApplyPluginPositions();
         Appearance.Draw();
         FreeNativeWindows.Draw();
+    }
+
+    internal void SavePluginPositions()
+    {
+        var positions = PluginWindowLayout.Capture();
+        if (positions.Count == 0)
+            return;
+        Configuration.PluginWindowPositions = positions;
+        Configuration.Save();
+    }
+
+    private void ApplyPluginPositions()
+    {
+        var request = (PluginPositionRequest)Interlocked.Exchange(ref pluginPositionRequest, 0);
+        if (!startupPluginPositionsHandled && (request != PluginPositionRequest.None || IsStartupWindowRestoreFinished()))
+        {
+            startupPluginPositionsHandled = true;
+            if (request == PluginPositionRequest.None && Configuration.RestorePluginPositionsOnLoad)
+                request = PluginPositionRequest.Restore;
+        }
+
+        if (request == PluginPositionRequest.Recover)
+            PluginWindowLayout.Recover();
+        else if (request == PluginPositionRequest.Restore && Configuration.PluginWindowPositions.Count != 0)
+            PluginWindowLayout.Restore(Configuration.PluginWindowPositions);
     }
 
     public void ToggleMainUi() => mainWindow.Toggle();
@@ -398,6 +431,8 @@ public sealed class Plugin : IDalamudPlugin
 
     public bool LoadSavedWindowPlacementAndSize(string source)
     {
+        if (Configuration.PluginWindowPositions.Count != 0)
+            Interlocked.Exchange(ref pluginPositionRequest, (int)PluginPositionRequest.Restore);
         var placement = Configuration.WindowPlacement;
         if (placement == null)
         {
@@ -1342,6 +1377,8 @@ public sealed class Plugin : IDalamudPlugin
         TickHotkey(Configuration.AllOffHotkey, ref allOffHotkeyDown, () => AllOff("all off hotkey"), inputCaptured);
         TickHotkey(Configuration.WindowPlacementAndSizeLoadHotkey, ref windowPlacementAndSizeLoadHotkeyDown,
             () => LoadSavedWindowPlacementAndSize("window + size load hotkey"), inputCaptured);
+        TickHotkey(Configuration.RecoverPluginPositionsHotkey, ref recoverPluginPositionsHotkeyDown,
+            () => Interlocked.Exchange(ref pluginPositionRequest, (int)PluginPositionRequest.Recover), inputCaptured);
         TickHotkey(Configuration.BorderlessFullscreenHotkey, ref borderlessFullscreenHotkeyDown, EnterBorderlessFullscreen, inputCaptured);
         TickHotkey(Configuration.FreeNativeWindowHotkey, ref freeNativeWindowHotkeyDown, FreeNativeWindows.Toggle, inputCaptured);
         TickHotkey(Configuration.ResolutionToggleHotkey, ref resolutionToggleHotkeyDown, ResolutionScalingService.Toggle, inputCaptured);

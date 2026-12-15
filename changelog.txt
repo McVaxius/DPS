@@ -1,3 +1,9 @@
+2026-12-14 - 4.0.0.1
+
+- **Added** **Save Plugin Positions** in **Window XY**. It saves one layout with positions and monitor assignments for floating plugin windows.
+- **Updated** **Window + Size Load** to restore the game window size, position, and saved plugin layout together. Enable **Restore plugin positions on DPS load** in Window XY to apply the layout when DPS loads.
+- **Added** a separate **Recover Plugin Positions** hotkey. It moves floating plugin windows to (1, 1) inside the game window and preserves the saved layout.
+
 2026-12-13 - 4.0.0.0
 
 **Free Native Window**

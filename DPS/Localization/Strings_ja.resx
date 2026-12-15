@@ -671,4 +671,10 @@
   <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>仮想フルスクリーン</value></data>
   <data name="NativeWindowHotkey" xml:space="preserve"><value>FNWを切り替え</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>コンテンツファインダー</value></data>
+  <data name="PluginPositions" xml:space="preserve"><value>プラグインの位置</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>DPS の読み込み時にプラグインの位置を復元</value></data>
+  <data name="SavePluginPositions" xml:space="preserve"><value>プラグインの位置を保存</value></data>
+  <data name="SavedPluginWindowsCount" xml:space="preserve"><value>保存済みプラグインウィンドウ: {0}</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>プラグインウィンドウを左上に戻す</value></data>
+  <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>保存したゲームウィンドウとプラグインの位置を復元します。</value></data>
 </root>

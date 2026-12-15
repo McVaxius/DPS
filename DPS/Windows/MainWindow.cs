@@ -26,6 +26,7 @@ public sealed class MainWindow : Window
         Crowd,
         AllOff,
         WindowPlacementAndSizeLoad,
+        RecoverPluginPositions,
         BorderlessFullscreen,
         FreeNativeWindow,
         Resolution,
@@ -546,6 +547,7 @@ public sealed class MainWindow : Window
             DrawHotkeyRow("Crowd", HotkeyTarget.Crowd, plugin.Configuration.CrowdToggleHotkey);
             DrawHotkeyRow("All Off", HotkeyTarget.AllOff, plugin.Configuration.AllOffHotkey);
             DrawHotkeyRow("Window + Size Load", HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
+            DrawHotkeyRow("Recover Plugin Positions", HotkeyTarget.RecoverPluginPositions, plugin.Configuration.RecoverPluginPositionsHotkey);
             DrawHotkeyRow("Borderless Fullscreen", HotkeyTarget.BorderlessFullscreen, plugin.Configuration.BorderlessFullscreenHotkey);
             DrawHotkeyRow("Toggle FNW", HotkeyTarget.FreeNativeWindow, plugin.Configuration.FreeNativeWindowHotkey);
             DrawHotkeyRow("Resolution", HotkeyTarget.Resolution, plugin.Configuration.ResolutionToggleHotkey);
@@ -905,6 +907,7 @@ public sealed class MainWindow : Window
             HotkeyTarget.Crowd => plugin.Configuration.CrowdToggleHotkey,
             HotkeyTarget.AllOff => plugin.Configuration.AllOffHotkey,
             HotkeyTarget.WindowPlacementAndSizeLoad => plugin.Configuration.WindowPlacementAndSizeLoadHotkey,
+            HotkeyTarget.RecoverPluginPositions => plugin.Configuration.RecoverPluginPositionsHotkey,
             HotkeyTarget.BorderlessFullscreen => plugin.Configuration.BorderlessFullscreenHotkey,
             HotkeyTarget.FreeNativeWindow => plugin.Configuration.FreeNativeWindowHotkey,
             HotkeyTarget.Resolution => plugin.Configuration.ResolutionToggleHotkey,
@@ -923,6 +926,7 @@ public sealed class MainWindow : Window
             HotkeyTarget.Crowd => "Crowd",
             HotkeyTarget.AllOff => "All Off",
             HotkeyTarget.WindowPlacementAndSizeLoad => "Window + Size Load",
+            HotkeyTarget.RecoverPluginPositions => "Recover Plugin Positions",
             HotkeyTarget.BorderlessFullscreen => "Borderless Fullscreen",
             HotkeyTarget.FreeNativeWindow => "Toggle FNW",
             HotkeyTarget.Resolution => "Resolution",
@@ -1082,11 +1086,22 @@ public sealed class MainWindow : Window
         if (UiHelpers.CompactButton("Load Saved Size", 134f, "Resize the game client to the saved size."))
             plugin.LoadSavedWindowSize("main window xy tab");
         UiHelpers.SameLineIfFits(220f);
-        if (UiHelpers.CompactButton("Load Saved Window + Size", 210f, "Move the game client to the saved position/display, then apply the saved size."))
+        if (UiHelpers.CompactButton("Load Saved Window + Size", 210f, "Restore the saved game window and plugin positions."))
             plugin.LoadSavedWindowPlacementAndSize("main window xy tab");
         UiHelpers.SameLineIfFits(132f);
         if (UiHelpers.CompactButton("Reset This Tab", 122f, "Clear saved game window placement/size and disable auto-load."))
             plugin.ResetWindowPlacementTab("main window xy tab");
+
+        UiHelpers.SectionHeader("Plugin Positions");
+        var restorePluginPositions = cfg.RestorePluginPositionsOnLoad;
+        if (UiGui.Checkbox("Restore plugin positions on DPS load", ref restorePluginPositions))
+        {
+            cfg.RestorePluginPositionsOnLoad = restorePluginPositions;
+            cfg.Save();
+        }
+        if (UiHelpers.CompactButton("Save Plugin Positions", 180f))
+            plugin.SavePluginPositions();
+        UiHelpers.Wrapped(UiText.F("Saved plugin windows: {0}", cfg.PluginWindowPositions.Count));
 
         UiHelpers.SectionHeader("Last Action");
         UiHelpers.Wrapped(plugin.WindowPlacementService.Status);

@@ -671,4 +671,10 @@
   <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>테두리 없는 전체 화면</value></data>
   <data name="NativeWindowHotkey" xml:space="preserve"><value>FNW 전환</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>임무 찾기</value></data>
+  <data name="PluginPositions" xml:space="preserve"><value>플러그인 위치</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>DPS를 불러올 때 플러그인 위치 복원</value></data>
+  <data name="SavePluginPositions" xml:space="preserve"><value>플러그인 위치 저장</value></data>
+  <data name="SavedPluginWindowsCount" xml:space="preserve"><value>저장된 플러그인 창: {0}</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>플러그인 창을 왼쪽 위로 이동</value></data>
+  <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>저장한 게임 창과 플러그인 위치를 복원합니다.</value></data>
 </root>

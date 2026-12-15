@@ -671,4 +671,10 @@
   <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>Schermo intero senza bordi</value></data>
   <data name="NativeWindowHotkey" xml:space="preserve"><value>Attiva o disattiva FNW</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>Ricerca delle missioni</value></data>
+  <data name="PluginPositions" xml:space="preserve"><value>Posizioni dei plugin</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>Ripristina le posizioni dei plugin al caricamento di DPS</value></data>
+  <data name="SavePluginPositions" xml:space="preserve"><value>Salva posizioni dei plugin</value></data>
+  <data name="SavedPluginWindowsCount" xml:space="preserve"><value>Finestre dei plugin salvate: {0}</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>Recupera posizioni dei plugin</value></data>
+  <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>Ripristina la finestra di gioco e le posizioni dei plugin salvate.</value></data>
 </root>

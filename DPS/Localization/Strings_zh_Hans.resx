@@ -671,4 +671,10 @@
   <data name="BorderlessFullscreenHotkey" xml:space="preserve"><value>无边框全屏</value></data>
   <data name="NativeWindowHotkey" xml:space="preserve"><value>切换 FNW</value></data>
   <data name="NativeWindowDutyFinder" xml:space="preserve"><value>任务搜索器</value></data>
+  <data name="PluginPositions" xml:space="preserve"><value>插件窗口位置</value></data>
+  <data name="RestorePluginPositionsOnLoad" xml:space="preserve"><value>加载 DPS 时恢复插件窗口位置</value></data>
+  <data name="SavePluginPositions" xml:space="preserve"><value>保存插件窗口位置</value></data>
+  <data name="SavedPluginWindowsCount" xml:space="preserve"><value>已保存的插件窗口：{0}</value></data>
+  <data name="RecoverPluginPositions" xml:space="preserve"><value>将插件窗口移回左上角</value></data>
+  <data name="RestoreWindowAndPluginsHelp" xml:space="preserve"><value>恢复保存的游戏窗口和插件窗口位置。</value></data>
 </root>
