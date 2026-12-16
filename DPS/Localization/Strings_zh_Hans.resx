@@ -474,7 +474,7 @@
   <data name="K467" xml:space="preserve"><value>等待</value></data>
   <data name="K468" xml:space="preserve"><value>宽度</value></data>
   <data name="K469" xml:space="preserve"><value>窗口</value></data>
-  <data name="K470" xml:space="preserve"><value>窗口和大小加载 (+ 插件窗口位置)</value></data>
+  <data name="K470" xml:space="preserve"><value>窗口和大小加载 + 加载插件 X,Z</value></data>
   <data name="K471" xml:space="preserve"><value>窗口和大小加载在恢复大小前失败：{0}</value></data>
   <data name="K472" xml:space="preserve"><value>窗口位置设置</value></data>
   <data name="K473" xml:space="preserve"><value>窗口 XY</value></data>

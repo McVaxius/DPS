@@ -1,3 +1,7 @@
+2026-12-16 - 4.0.0.3 - Hotkey label
+
+- **Updated** the Hotkeys label to **Window + Size Load + Plugin X,Z load**.
+
 2026-12-15 - 4.0.0.2
 
 - **Fixed** an ImGui crash that could occur when restoring plugin positions with **Window + Size Load**.

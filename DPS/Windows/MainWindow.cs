@@ -546,7 +546,7 @@ public sealed class MainWindow : Window
             DrawHotkeyRow("Background", HotkeyTarget.Background, plugin.Configuration.BackgroundToggleHotkey);
             DrawHotkeyRow("Crowd", HotkeyTarget.Crowd, plugin.Configuration.CrowdToggleHotkey);
             DrawHotkeyRow("All Off", HotkeyTarget.AllOff, plugin.Configuration.AllOffHotkey);
-            DrawHotkeyRow("Window + Size Load (+ Plugin Positions)", HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
+            DrawHotkeyRow(HotkeyTargetLabel(HotkeyTarget.WindowPlacementAndSizeLoad), HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
             DrawHotkeyRow("Move All Plugin Windows to (1, 1)", HotkeyTarget.RecoverPluginPositions, plugin.Configuration.RecoverPluginPositionsHotkey);
             DrawHotkeyRow("Borderless Fullscreen", HotkeyTarget.BorderlessFullscreen, plugin.Configuration.BorderlessFullscreenHotkey);
             DrawHotkeyRow("Toggle FNW", HotkeyTarget.FreeNativeWindow, plugin.Configuration.FreeNativeWindowHotkey);
@@ -925,7 +925,7 @@ public sealed class MainWindow : Window
             HotkeyTarget.Background => "Background",
             HotkeyTarget.Crowd => "Crowd",
             HotkeyTarget.AllOff => "All Off",
-            HotkeyTarget.WindowPlacementAndSizeLoad => "Window + Size Load (+ Plugin Positions)",
+            HotkeyTarget.WindowPlacementAndSizeLoad => "Window + Size Load + Plugin X,Z load",
             HotkeyTarget.RecoverPluginPositions => "Move All Plugin Windows to (1, 1)",
             HotkeyTarget.BorderlessFullscreen => "Borderless Fullscreen",
             HotkeyTarget.FreeNativeWindow => "Toggle FNW",
