@@ -1,4 +1,4 @@
-## Unreleased
+2026-12-20 - 4.0.0.4 - Native window layouts
 
 - **Added saved positions for Free Native Window.** **Window XY** can include detached native windows and chat when saving and loading positions. A separate option includes them in **Move All Plugin Windows to (1, 1)**. Both are on by default.
 
