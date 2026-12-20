@@ -99,6 +99,9 @@ public class Configuration : IPluginConfiguration
     public bool WindowSizeAutoLoadEnabled { get; set; }
     public SavedWindowPlacement? WindowPlacement { get; set; }
     public Dictionary<uint, SavedPluginWindowPosition> PluginWindowPositions { get; set; } = [];
+    public Dictionary<string, SavedPluginWindowPosition> NativeWindowPositions { get; set; } = new(StringComparer.Ordinal);
+    public bool IncludeNativeWindowsInLayout { get; set; } = true;
+    public bool IncludeNativeWindowsInRecovery { get; set; } = true;
     public List<SavedQoLBarPosition> QoLBarPositions { get; set; } = [];
     public bool RestorePluginPositionsOnLoad { get; set; }
 

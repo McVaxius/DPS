@@ -20,6 +20,7 @@ namespace DPS.Services;
 internal sealed unsafe class FreeNativeWindowService : IDisposable
 {
     internal const string ChatAddonName = "ChatLog";
+    private const string ViewportNamePrefix = "##DpsNativeWindow";
     private const string AppendCommandSignature = "48 89 5C 24 ?? 83 41 68 FF 48 8B DA 4C 8B C9 0F 85";
     private const string PushClipRectSignature = "48 83 EC 28 44 8B 81 ?? ?? ?? ?? 4C 8B DA 4C 8B C9 41 83 F8 07";
     // The native hit test skips units with this bit set. We restore it before dispatching events.
@@ -58,7 +59,8 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
         internal readonly string SelectionName = selectionName;
         internal readonly ushort Id = addon->Id;
         internal readonly nint Address = (nint)addon;
-        internal readonly string Key = $"##DpsNativeWindow{(nint)addon:X}";
+        internal readonly string Key = $"{ViewportNamePrefix}{(nint)addon:X}";
+        internal readonly string AddonName = addon->NameString;
         internal Texture* Texture;
         internal IntRectangle Bounds;
         internal IntRectangle CapturedBounds;
@@ -91,6 +93,8 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
     private readonly IAddonLifecycle lifecycle;
     private readonly HashSet<string> selected;
     private readonly Dictionary<nint, NativeWindow> windows = [];
+    private readonly Dictionary<string, Vector2> pendingPositions = new(StringComparer.Ordinal);
+    private bool pendingRecovery;
     private readonly Dictionary<nint, NativeWindow> commandOwners = [];
     private readonly List<DrawRange> ranges = [];
     private readonly Queue<PointerInput> pointerActions = new();
@@ -138,6 +142,70 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
     internal bool Enabled => configuration.FreeNativeWindowEnabled;
     internal bool AllAddons => allAddons;
     internal bool Unavailable { get; private set; }
+
+    internal static bool OwnsViewport(string? name) => name?.StartsWith(ViewportNamePrefix, StringComparison.Ordinal) == true;
+
+    internal int CapturePositions(Dictionary<string, SavedPluginWindowPosition> positions)
+    {
+        lock (gate)
+        {
+            var monitors = WindowPlacementService.EnumerateAvailableMonitors();
+            var captured = 0;
+            foreach (var window in windows.Values.Where(IsPositionable))
+            {
+                positions[window.AddonName] = PluginWindowLayout.SaveDetached(window.DesktopPosition, window.DesktopViewportId, monitors);
+                captured++;
+            }
+            return captured;
+        }
+    }
+
+    internal int RestorePositions(IReadOnlyDictionary<string, SavedPluginWindowPosition> positions)
+    {
+        lock (gate)
+        {
+            pendingPositions.Clear();
+            pendingRecovery = false;
+            var monitors = WindowPlacementService.EnumerateAvailableMonitors();
+            var main = ImGui.GetMainViewport();
+            foreach (var (name, saved) in positions)
+            {
+                if (!string.IsNullOrEmpty(name) && saved != null)
+                    pendingPositions[name] = PluginWindowLayout.ResolvePosition(saved, monitors, main, viewports: true).Position;
+            }
+            return pendingPositions.Count;
+        }
+    }
+
+    internal int RecoverPositions()
+    {
+        lock (gate)
+        {
+            pendingPositions.Clear();
+            pendingRecovery = true;
+            var origin = ImGui.GetMainViewport().Pos + Vector2.One;
+            foreach (var window in windows.Values.Where(IsPositionable))
+                pendingPositions[window.AddonName] = origin;
+            return pendingPositions.Count;
+        }
+    }
+
+    private static bool IsPositionable(NativeWindow window)
+        => window.Presented && !window.Closed && window.PopupOwner == null && !window.IsTooltip;
+
+    internal void SetPositionInclusion(bool recovery, bool enabled)
+    {
+        lock (gate)
+        {
+            if (recovery)
+                configuration.IncludeNativeWindowsInRecovery = enabled;
+            else
+                configuration.IncludeNativeWindowsInLayout = enabled;
+            if (!enabled && pendingRecovery == recovery)
+                pendingPositions.Clear();
+            configuration.Save();
+        }
+    }
 
     internal void Toggle() => SetEnabled(!Enabled);
 
@@ -339,6 +407,8 @@ internal sealed unsafe class FreeNativeWindowService : IDisposable
             ImGui.SetNextWindowPos(mouse - dragOffset, ImGuiCond.Always);
         else if (pressedWindow == window)
             ImGui.SetNextWindowPos(start - capturedInputOffset, ImGuiCond.Always);
+        else if (!window.IsTooltip && pendingPositions.Remove(window.AddonName, out var positionToApply))
+            ImGui.SetNextWindowPos(positionToApply, ImGuiCond.Always);
         else
             ImGui.SetNextWindowPos(ImGui.GetMainViewport().Pos + start, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowSize(size);

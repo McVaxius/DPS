@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Added saved positions for Free Native Window.** **Window XY** can include detached native windows and chat when saving and loading positions. A separate option includes them in **Move All Plugin Windows to (1, 1)**. Both are on by default.
+
 2026-12-16 - 4.0.0.3 - Hotkey label
 
 - **Updated** the Hotkeys label to **Window + Size Load + Plugin X,Z load**.

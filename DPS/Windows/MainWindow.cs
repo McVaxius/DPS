@@ -1100,14 +1100,22 @@ public sealed class MainWindow : Window
             cfg.Save();
         }
         UiHelpers.Tooltip("Restore saved plugin positions on client load and with Window + Size Load.");
+        var includeNativeWindowsInLayout = cfg.IncludeNativeWindowsInLayout;
+        if (UiGui.Checkbox("Include native windows when saving and loading positions", ref includeNativeWindowsInLayout))
+            plugin.FreeNativeWindows.SetPositionInclusion(recovery: false, includeNativeWindowsInLayout);
+        var includeNativeWindowsInRecovery = cfg.IncludeNativeWindowsInRecovery;
+        if (UiGui.Checkbox("Include native windows in Move All to (1, 1)", ref includeNativeWindowsInRecovery))
+            plugin.FreeNativeWindows.SetPositionInclusion(recovery: true, includeNativeWindowsInRecovery);
         if (UiHelpers.CompactButton("Save Plugin Positions", 180f))
             plugin.SavePluginPositions();
         UiHelpers.SameLineIfFits(180f);
-        ImGui.BeginDisabled(plugin.SavedPluginPositionCount == 0);
+        ImGui.BeginDisabled(plugin.SavedPluginPositionCount == 0 && plugin.SavedNativePositionCount == 0);
         if (UiHelpers.CompactButton("Load Plugin Positions", 180f))
             plugin.LoadSavedPluginPositions();
         ImGui.EndDisabled();
         UiHelpers.Wrapped(UiText.F("Saved plugin windows: {0}", plugin.SavedPluginPositionCount));
+        if (includeNativeWindowsInLayout)
+            UiHelpers.Wrapped(UiText.F("Saved native windows: {0}", plugin.SavedNativePositionCount));
         UiHelpers.Wrapped(plugin.PluginPositionStatus);
 
         UiHelpers.SectionHeader("Last Action");

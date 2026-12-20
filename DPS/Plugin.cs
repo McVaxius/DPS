@@ -97,6 +97,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool startupPluginPositionsHandled;
     private int pluginPositionRequest;
     internal int SavedPluginPositionCount => Configuration.PluginWindowPositions.Count + Configuration.QoLBarPositions.Count;
+    internal int SavedNativePositionCount => Configuration.IncludeNativeWindowsInLayout ? Configuration.NativeWindowPositions.Count : 0;
     internal string PluginPositionStatus { get; private set; } = "Plugin positions idle.";
 
     private enum PluginPositionRequest { None, Restore, Recover }
@@ -150,6 +151,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.BorderlessFullscreenHotkey ??= new HotkeyBinding();
         Configuration.RecoverPluginPositionsHotkey ??= new HotkeyBinding();
         Configuration.PluginWindowPositions ??= [];
+        Configuration.NativeWindowPositions ??= new(StringComparer.Ordinal);
         Configuration.QoLBarPositions ??= [];
         Configuration.FreeNativeWindowHotkey ??= new HotkeyBinding();
         Configuration.EnabledNativeAddons ??= new(StringComparer.Ordinal);
@@ -308,9 +310,10 @@ public sealed class Plugin : IDalamudPlugin
         var qolBars = WithQoLBarLayout(QoLBarLayout.Capture, new List<SavedQoLBarPosition>());
         foreach (var bar in qolBars)
             positions.Remove(QoLBarLayout.WindowId(bar.Index));
-        if (positions.Count == 0 && qolBars.Count == 0)
+        var nativeCount = Configuration.IncludeNativeWindowsInLayout ? FreeNativeWindows.CapturePositions(Configuration.NativeWindowPositions) : 0;
+        if (positions.Count == 0 && qolBars.Count == 0 && nativeCount == 0)
         {
-            PluginPositionStatus = "No plugin windows were available to save.";
+            PluginPositionStatus = "No windows were available to save.";
             return;
         }
 
@@ -318,15 +321,15 @@ public sealed class Plugin : IDalamudPlugin
         if (qolBars.Count != 0)
             Configuration.QoLBarPositions = qolBars;
         Configuration.Save();
-        PluginPositionStatus = "Plugin positions saved.";
-        Log.Information("[DPS] Saved positions for {Count} plugin windows.", SavedPluginPositionCount);
+        PluginPositionStatus = "Window positions saved.";
+        Log.Information("[DPS] Saved positions for {PluginCount} plugin windows and {NativeCount} native windows.", SavedPluginPositionCount, nativeCount);
     }
 
     internal void LoadSavedPluginPositions()
     {
-        if (SavedPluginPositionCount == 0)
+        if (SavedPluginPositionCount == 0 && SavedNativePositionCount == 0)
         {
-            PluginPositionStatus = "No saved plugin positions.";
+            PluginPositionStatus = "No saved window positions.";
             return;
         }
 
@@ -347,18 +350,20 @@ public sealed class Plugin : IDalamudPlugin
         {
             var count = pluginWindowLayout.Recover();
             WithQoLBarLayout(QoLBarLayout.Recover, 0);
-            PluginPositionStatus = count > 0 ? "Plugin window move to (1, 1) queued." : "No plugin windows were available to move.";
-            Log.Information("[DPS] Queued move to (1, 1) for {Count} plugin windows.", count);
+            var nativeCount = Configuration.IncludeNativeWindowsInRecovery ? FreeNativeWindows.RecoverPositions() : 0;
+            PluginPositionStatus = count + nativeCount > 0 ? "Window move to (1, 1) queued." : "No windows were available to move.";
+            Log.Information("[DPS] Queued move to (1, 1) for {PluginCount} plugin windows and {NativeCount} native windows.", count, nativeCount);
         }
-        else if (request == PluginPositionRequest.Restore && SavedPluginPositionCount != 0)
+        else if (request == PluginPositionRequest.Restore && (SavedPluginPositionCount != 0 || SavedNativePositionCount != 0))
         {
             var handled = WithQoLBarLayout(() => QoLBarLayout.Restore(Configuration.QoLBarPositions), new HashSet<uint>());
             var count = pluginWindowLayout.Restore(Configuration.PluginWindowPositions, handled);
-            PluginPositionStatus = count != 0 || handled.Count != 0
-                ? "Saved plugin positions queued for restore."
-                : "Saved plugin positions could not be restored.";
-            Log.Information("[DPS] Plugin position load queued {Count} ImGui windows and matched {QoLBarIds} QoLBar window IDs.",
-                count, handled.Count);
+            var nativeCount = Configuration.IncludeNativeWindowsInLayout ? FreeNativeWindows.RestorePositions(Configuration.NativeWindowPositions) : 0;
+            PluginPositionStatus = count + handled.Count + nativeCount != 0
+                ? "Saved window positions queued for restore."
+                : "Saved window positions could not be restored.";
+            Log.Information("[DPS] Position load queued {Count} ImGui windows, matched {QoLBarIds} QoLBar window IDs, and queued {NativeCount} native windows.",
+                count, handled.Count, nativeCount);
         }
     }
 

@@ -70,29 +70,7 @@ internal sealed unsafe class PluginWindowLayout : IDisposable
         {
             if (handledByOwner.Contains(id))
                 continue;
-
-            var offset = new Vector2(savedPosition.X, savedPosition.Y);
-            if (viewports && savedPosition.ViewportId != 0)
-            {
-                var monitor = savedPosition.MonitorDevicePath is { Length: > 0 } device
-                    ? monitors.FirstOrDefault(m => string.Equals(m.MonitorDevicePath, device, StringComparison.OrdinalIgnoreCase))
-                    : null;
-                if (monitor != null)
-                {
-                    var origin = new Vector2(monitor.Left, monitor.Top);
-                    var size = new Vector2(monitor.Right - monitor.Left, monitor.Bottom - monitor.Top);
-                    pending[id] = (origin + ClampOffset(offset, size), 0);
-                    continue;
-                }
-
-                if (savedPosition.MonitorDevicePath is null && IsOnDesktop(offset))
-                {
-                    pending[id] = (offset, 0);
-                    continue;
-                }
-            }
-
-            pending[id] = (main.Pos + ClampOffset(offset, main.Size), main.ID);
+            pending[id] = ResolvePosition(savedPosition, monitors, main, viewports);
         }
 
         return pending.Count;
@@ -186,9 +164,10 @@ internal sealed unsafe class PluginWindowLayout : IDisposable
 
     private static bool CanMove(ImGuiWindowPtr window)
         => window.IsNull || (!window.IsFallbackWindow && !window.DockIsActive && window.DockId == 0
-            && (window.Flags & TransientWindows) == 0);
+            && (window.Flags & TransientWindows) == 0
+            && !FreeNativeWindowService.OwnsViewport(Marshal.PtrToStringUTF8((nint)window.Name)));
 
-    private static SavedPluginWindowPosition SaveDetached(Vector2 position, uint viewportId, IReadOnlyList<WindowPlacementMonitor> monitors)
+    internal static SavedPluginWindowPosition SaveDetached(Vector2 position, uint viewportId, IReadOnlyList<WindowPlacementMonitor> monitors)
     {
         var monitor = monitors.FirstOrDefault(m => position.X >= m.Left && position.X < m.Right
             && position.Y >= m.Top && position.Y < m.Bottom);
@@ -199,6 +178,29 @@ internal sealed unsafe class PluginWindowLayout : IDisposable
 
     private static SavedPluginWindowPosition SavePosition(Vector2 position, uint viewportId, string? monitor)
         => new((int)position.X, (int)position.Y, viewportId, monitor);
+
+    internal static (Vector2 Position, uint Viewport) ResolvePosition(SavedPluginWindowPosition saved,
+        IReadOnlyList<WindowPlacementMonitor> monitors, ImGuiViewportPtr main, bool viewports)
+    {
+        var offset = new Vector2(saved.X, saved.Y);
+        if (viewports && saved.ViewportId != 0)
+        {
+            var monitor = saved.MonitorDevicePath is { Length: > 0 } device
+                ? monitors.FirstOrDefault(m => string.Equals(m.MonitorDevicePath, device, StringComparison.OrdinalIgnoreCase))
+                : null;
+            if (monitor != null)
+            {
+                var origin = new Vector2(monitor.Left, monitor.Top);
+                var size = new Vector2(monitor.Right - monitor.Left, monitor.Bottom - monitor.Top);
+                return (origin + ClampOffset(offset, size), 0);
+            }
+
+            if (saved.MonitorDevicePath is null && IsOnDesktop(offset))
+                return (offset, 0);
+        }
+
+        return (main.Pos + ClampOffset(offset, main.Size), main.ID);
+    }
 
     private static Vector2 ClampOffset(Vector2 offset, Vector2 size)
         => Vector2.Clamp(offset, Vector2.Zero, Vector2.Max(Vector2.Zero, size - new Vector2(32)));
