@@ -267,6 +267,13 @@ public sealed class Plugin : IDalamudPlugin
             changed = true;
         }
 
+        if (Configuration.Version < 14)
+        {
+            Configuration.FillEmptyHotkeys();
+            Configuration.Version = 14;
+            changed = true;
+        }
+
         if (changed)
             Configuration.Save();
     }

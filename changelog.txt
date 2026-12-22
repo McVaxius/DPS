@@ -1,3 +1,7 @@
+2026-12-21 - 4.0.0.5 - Hotkey defaults
+
+- **Added suggested shortcuts in Hotkeys.** New profiles start with all nine shortcuts unchecked. Existing profiles get shortcuts in empty slots once. DPS keeps your checkbox choices and bindings, skips shortcuts already assigned in DPS, and leaves cleared slots empty after the update.
+
 2026-12-20 - 4.0.0.4 - Native window layouts
 
 - **Added saved positions for Free Native Window.** **Window XY** can include detached native windows and chat when saving and loading positions. A separate option includes them in **Move All Plugin Windows to (1, 1)**. Both are on by default.

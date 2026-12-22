@@ -33,7 +33,7 @@ Custom Resolution's embedded settings remain owned by that provider.
 1. Enter `/dps` to open the plugin window.
 2. Use the **Crowd** tab to choose which non-party actors to hide.
 3. Use the **Render** tab only after reading its mode descriptions and safety notes.
-4. Open **Hotkeys** and select **Set Up All Off Hotkey**. This safety binding restores rendering and visible actors.
+4. Open **Hotkeys** and check **All Off** to enable Ctrl+Shift+X, or select **Set Up All Off Hotkey** to choose another shortcut. This safety binding restores rendering and visible actors.
 5. Open **Window XY** and select **Set Up Window Position** to detect the FFXIV window, enter an exact X/Y (including negative monitor coordinates), apply it, verify the readback, and choose whether to save position/display auto-load.
 
 In **Hotkeys**, **Window + Size Load** restores the saved size and position each time. Set FFXIV to Windowed to use the separate **Borderless Fullscreen** hotkey on the current monitor. Press **Window + Size Load** to return to the saved placement. The **Window XY** tab shows current and saved placement and has expandable position, size, and saved-monitor editors.

@@ -105,6 +105,37 @@ public class Configuration : IPluginConfiguration
     public List<SavedQoLBarPosition> QoLBarPositions { get; set; } = [];
     public bool RestorePluginPositionsOnLoad { get; set; }
 
+    internal void FillEmptyHotkeys()
+    {
+        (HotkeyBinding Slot, char Key, bool Shift)[] defaults =
+        [
+            (ForegroundToggleHotkey, 'F', false),
+            (BackgroundToggleHotkey, 'B', false),
+            (CrowdToggleHotkey, 'C', false),
+            (AllOffHotkey, 'X', true),
+            (WindowPlacementAndSizeLoadHotkey, 'D', false),
+            (RecoverPluginPositionsHotkey, 'Q', false),
+            (BorderlessFullscreenHotkey, 'W', false),
+            (FreeNativeWindowHotkey, 'N', false),
+            (ResolutionToggleHotkey, 'R', false),
+        ];
+        var bindings = defaults.Select(d => d.Slot)
+            .Append(RenderTrim.MasterHotkey).Append(RenderTrim.RevertAllHotkey)
+            .Concat(RenderTrimService.Controls.Select(c => RenderTrim.GetHotkey(c.Option))).ToArray();
+
+        foreach (var (slot, key, shift) in defaults)
+        {
+            if (slot.HasChord || bindings.Any(b => b.KeyCode == key && b.Ctrl && !b.Alt && b.Shift == shift))
+                continue;
+
+            // An empty slot can already be checked. Enabled belongs to the user.
+            slot.KeyCode = key;
+            slot.Ctrl = true;
+            slot.Alt = false;
+            slot.Shift = shift;
+        }
+    }
+
     public void Save()
         => Plugin.PluginInterface.SavePluginConfig(this);
 }
