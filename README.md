@@ -2,12 +2,11 @@
 
 **Hide the crowd. Gate rendering. Keep the party.**
 
-An experimental Dalamud utility for weak machines. Hide non-party players, pets, chocobos, and minions while keeping party members and, optionally, your current target visible. Toggle foreground or background no-render modes, bind safety and mode hotkeys, and save or restore the game window position and size. Results vary by system; use All Off to restore normal rendering and visibility.
+An experimental Dalamud utility for weak machines. Toggle foreground or background no-render modes, bind safety and mode hotkeys, and save or restore the game window position and size. Debug mode offers crowd suppression for non-party players, pets, chocobos, and minions. Use All Off to restore normal rendering and visibility.
 
 ## Principal features
 
-- Party-aware actor suppression for non-party players, pets, chocobos, and minions.
-- Optional current-target visibility while crowd suppression is active.
+- Debug-only crowd suppression for non-party players, pets, chocobos, and minions, with optional current-target visibility.
 - Foreground and background no-render modes with recovery controls.
 - Local RenderTrim controls with individually selected operations and optional hotkeys; all start off.
 - Configurable safety and mode hotkeys plus DTR status/actions.
@@ -31,10 +30,11 @@ Custom Resolution's embedded settings remain owned by that provider.
 ## Quick start
 
 1. Enter `/dps` to open the plugin window.
-2. Use the **Crowd** tab to choose which non-party actors to hide.
-3. Use the **Render** tab only after reading its mode descriptions and safety notes.
-4. Open **Hotkeys** and check **All Off** to enable Ctrl+Shift+X, or select **Set Up All Off Hotkey** to choose another shortcut. This safety binding restores rendering and visible actors.
-5. Open **Window XY** and select **Set Up Window Position** to detect the FFXIV window, enter an exact X/Y (including negative monitor coordinates), apply it, verify the readback, and choose whether to save position/display auto-load.
+2. Use the **Render** tab only after reading its mode descriptions and safety notes.
+3. Open **Hotkeys** and check **All Off** to enable Ctrl+Shift+X, or select **Set Up All Off Hotkey** to choose another shortcut. This safety binding restores rendering and visible actors.
+4. Open **Window XY** and select **Set Up Window Position** to detect the FFXIV window, enter an exact X/Y (including negative monitor coordinates), apply it, verify the readback, and choose whether to save position/display auto-load.
+
+Use `/dps debug` to show the **Crowd** tab, its hotkey, and its DTR click action. Crowd Suppression starts off when debug mode opens. Use `/dps debug off` to stop suppression and restore actors hidden by DPS.
 
 In **Hotkeys**, **Window + Size Load** restores the saved size and position each time. Set FFXIV to Windowed to use the separate **Borderless Fullscreen** hotkey on the current monitor. Press **Window + Size Load** to return to the saved placement. The **Window XY** tab shows current and saved placement and has expandable position, size, and saved-monitor editors.
 

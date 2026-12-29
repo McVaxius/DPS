@@ -124,6 +124,12 @@ public sealed class MainWindow : Window
         IsOpen = true;
     }
 
+    internal void CancelCrowdHotkeyCapture()
+    {
+        if (hotkeyCaptureTarget == HotkeyTarget.Crowd)
+            hotkeyCaptureTarget = null;
+    }
+
     public override void PreDraw() => titlebarMotion.Prepare(this, reducedMotion: true, roundedCorners: false);
 
     public override void PostDraw() => titlebarMotion.Restore(this);
@@ -142,7 +148,7 @@ public sealed class MainWindow : Window
                 ImGui.EndTabItem();
             }
 
-            if (UiGui.BeginTabItem("Crowd"))
+            if (plugin.DebugModeEnabled && UiGui.BeginTabItem("Crowd"))
             {
                 DrawCrowdTab();
                 ImGui.EndTabItem();
@@ -284,8 +290,11 @@ public sealed class MainWindow : Window
                 UiHelpers.StatusPill("BG",cfg.BackgroundNoRenderEnabled
                     ? plugin.BackgroundRenderGateService.IsBackgroundNoRenderActive ? "ACTIVE" : "ARMED" : "OFF",
                     cfg.BackgroundNoRenderEnabled ? plugin.BackgroundRenderGateService.IsBackgroundNoRenderActive ? UiHelpers.Good : UiHelpers.Warn : UiHelpers.Muted,filled:false);
-                UiHelpers.SameLineIfFits(130);
-                UiHelpers.StatusPill("Crowd", cfg.CrowdSuppressionEnabled,filled:false);
+                if (plugin.DebugModeEnabled)
+                {
+                    UiHelpers.SameLineIfFits(130);
+                    UiHelpers.StatusPill("Crowd", plugin.CrowdSuppressionEnabled, filled: false);
+                }
             }, ImGui.GetID(""),inset:new Vector2(12,4));
         }
     }
@@ -404,9 +413,9 @@ public sealed class MainWindow : Window
         var cfg = plugin.Configuration;
 
         UiHelpers.SectionHeader("Visibility");
-        var crowdEnabled = cfg.CrowdSuppressionEnabled;
+        var crowdEnabled = plugin.CrowdSuppressionEnabled;
         if (UiGui.Checkbox("Crowd suppression", ref crowdEnabled))
-            plugin.SetCrowdSuppressionEnabled(crowdEnabled, "main crowd tab", enablePluginOnEnable: true);
+            plugin.SetCrowdSuppressionEnabled(crowdEnabled, "main crowd tab");
         UiHelpers.HotkeyStatus("Hotkey", cfg.CrowdToggleHotkey);
         DrawToggle("Hide players", cfg.HideNonPartyPlayers, value => cfg.HideNonPartyPlayers = value);
         DrawToggle("Hide pets", cfg.HideNonPartyPets, value => cfg.HideNonPartyPets = value);
@@ -544,7 +553,8 @@ public sealed class MainWindow : Window
 
             DrawHotkeyRow("Foreground", HotkeyTarget.Foreground, plugin.Configuration.ForegroundToggleHotkey);
             DrawHotkeyRow("Background", HotkeyTarget.Background, plugin.Configuration.BackgroundToggleHotkey);
-            DrawHotkeyRow("Crowd", HotkeyTarget.Crowd, plugin.Configuration.CrowdToggleHotkey);
+            if (plugin.DebugModeEnabled)
+                DrawHotkeyRow("Crowd", HotkeyTarget.Crowd, plugin.Configuration.CrowdToggleHotkey);
             DrawHotkeyRow("All Off", HotkeyTarget.AllOff, plugin.Configuration.AllOffHotkey);
             DrawHotkeyRow(HotkeyTargetLabel(HotkeyTarget.WindowPlacementAndSizeLoad), HotkeyTarget.WindowPlacementAndSizeLoad, plugin.Configuration.WindowPlacementAndSizeLoadHotkey);
             DrawHotkeyRow("Move All Plugin Windows to (1, 1)", HotkeyTarget.RecoverPluginPositions, plugin.Configuration.RecoverPluginPositionsHotkey);
@@ -1595,7 +1605,8 @@ public sealed class MainWindow : Window
         DrawDtrClickActionToggle("Toggle plugin enabled", cfg.DtrClickTogglePluginEnabled, value => cfg.DtrClickTogglePluginEnabled = value);
         DrawDtrClickActionToggle("Toggle background no-render", cfg.DtrClickToggleBackgroundNoRender, value => cfg.DtrClickToggleBackgroundNoRender = value);
         DrawDtrClickActionToggle("Toggle foreground no-render", cfg.DtrClickToggleForegroundNoRender, value => cfg.DtrClickToggleForegroundNoRender = value);
-        DrawDtrClickActionToggle("Toggle crowd suppression", cfg.DtrClickToggleCrowdSuppression, value => cfg.DtrClickToggleCrowdSuppression = value);
+        if (plugin.DebugModeEnabled)
+            DrawDtrClickActionToggle("Toggle crowd suppression", cfg.DtrClickToggleCrowdSuppression, value => cfg.DtrClickToggleCrowdSuppression = value);
         DrawDtrClickActionToggle("Open main window", cfg.DtrClickOpenMainWindow, value => cfg.DtrClickOpenMainWindow = value);
 
         if (UiHelpers.CompactButton("Reset DTR Defaults", 154f, "Restore default DTR click actions."))
@@ -1622,12 +1633,12 @@ public sealed class MainWindow : Window
         }
     }
 
-    private static bool HasAnyDtrClickAction(Configuration cfg)
+    private bool HasAnyDtrClickAction(Configuration cfg)
         => cfg.DtrClickTurnEverythingOff
         || cfg.DtrClickTogglePluginEnabled
         || cfg.DtrClickToggleBackgroundNoRender
         || cfg.DtrClickToggleForegroundNoRender
-        || cfg.DtrClickToggleCrowdSuppression
+        || plugin.DtrCrowdToggleEnabled
         || cfg.DtrClickOpenMainWindow;
 
     private static string DtrPreviewText(Configuration cfg)

@@ -21,12 +21,11 @@ public sealed class ActorSuppressionService
 
     public string Summary => "Render-flag suppression for non-party actors.";
 
-    public unsafe void Update(Configuration configuration)
+    public unsafe void Update(Configuration configuration, bool enabled)
     {
-        if (!configuration.PluginEnabled || !configuration.CrowdSuppressionEnabled)
+        if (!configuration.PluginEnabled || !enabled)
         {
             ShowAll();
-            ResetCounters();
             Status = "Suppression disabled.";
             return;
         }
@@ -37,7 +36,6 @@ public sealed class ActorSuppressionService
          && !configuration.HideNonPartyMinions)
         {
             ShowAll();
-            ResetCounters();
             Status = "Suppression idle.";
             return;
         }
@@ -118,14 +116,19 @@ public sealed class ActorSuppressionService
 
     public unsafe void ShowAll()
     {
-        foreach (var obj in Plugin.ObjectTable.Where(obj => obj != null && obj.Address != nint.Zero && hiddenEntityIds.Contains(obj.EntityId)))
+        if (hiddenEntityIds.Count > 0)
         {
-            var character = (Character*)obj.Address;
-            character->GameObject.EnableDraw();
-            character->GameObject.RenderFlags &= ~HiddenFlags;
+            foreach (var obj in Plugin.ObjectTable.Where(obj => obj != null && obj.Address != nint.Zero && hiddenEntityIds.Contains(obj.EntityId)))
+            {
+                var character = (Character*)obj.Address;
+                character->GameObject.EnableDraw();
+                character->GameObject.RenderFlags &= ~HiddenFlags;
+            }
+
+            hiddenEntityIds.Clear();
         }
 
-        hiddenEntityIds.Clear();
+        ResetCounters();
         Status = "All hidden actors restored.";
     }
 

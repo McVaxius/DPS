@@ -59,6 +59,8 @@ public sealed class Plugin : IDalamudPlugin
     public DisplayRecoveryService DisplayRecoveryService { get; }
     public ResolutionScalingService ResolutionScalingService { get; }
     public bool DebugModeEnabled { get; private set; }
+    internal bool CrowdSuppressionEnabled { get; private set; }
+    internal bool DtrCrowdToggleEnabled => DebugModeEnabled && Configuration.DtrClickToggleCrowdSuppression;
 
     public WindowSystem WindowSystem { get; } = new(PluginInfo.InternalName);
     private readonly MainWindow mainWindow;
@@ -128,7 +130,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(PluginInfo.Command, new CommandInfo(OnCommand)
         {
-            HelpMessage = $"Open {PluginInfo.DisplayName}. Use '/dps roff' and '/dps ron' for background no-render, '/dps foff' and '/dps fon' for foreground render, '/dps ws' and '/dps j' for the plugin UI window, '/dps wsave', '/dps wload', '/dps wloadall', and '/dps wreset' for game window position/size, and '/dps debug' to expose the paused experimental texture lab for this session.",
+            HelpMessage = $"Open {PluginInfo.DisplayName}. Use '/dps roff' and '/dps ron' for background no-render, '/dps foff' and '/dps fon' for foreground render, '/dps ws' and '/dps j' for the plugin UI window, '/dps wsave', '/dps wload', '/dps wloadall', and '/dps wreset' for game window position/size, and '/dps debug' to show the Crowd tab and texture lab for this session.",
         });
 
         detachedWindows = DetachedWindowsService.TryCreate(Configuration);
@@ -169,16 +171,6 @@ public sealed class Plugin : IDalamudPlugin
         {
             Configuration.ForegroundNoRenderEnabled = false;
             Configuration.Version = 3;
-            changed = true;
-        }
-
-        if (Configuration.Version < 4)
-        {
-            Configuration.CrowdSuppressionEnabled = Configuration.HideNonPartyPlayers
-                                                 || Configuration.HideNonPartyPets
-                                                 || Configuration.HideNonPartyChocobos
-                                                 || Configuration.HideNonPartyMinions;
-            Configuration.Version = 4;
             changed = true;
         }
 
@@ -593,7 +585,15 @@ public sealed class Plugin : IDalamudPlugin
             return;
 
         DebugModeEnabled = enabled;
+        if (!enabled)
+        {
+            CrowdSuppressionEnabled = false;
+            mainWindow.CancelCrowdHotkeyCapture();
+        }
+
         ApplyConfiguration();
+        UpdateDtrBar();
+        Log.Information("[DPS] Debug mode {State} for this session.", enabled ? "enabled" : "disabled");
     }
 
     public void ApplyConfiguration()
@@ -642,7 +642,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             try
             {
-                ActorSuppressionService.Update(Configuration);
+                ActorSuppressionService.Update(Configuration, DebugModeEnabled && CrowdSuppressionEnabled);
             }
             catch (Exception ex)
             {
@@ -719,7 +719,7 @@ public sealed class Plugin : IDalamudPlugin
             actions.Add("toggle background no-render");
         if (Configuration.DtrClickToggleForegroundNoRender)
             actions.Add("toggle foreground no-render");
-        if (Configuration.DtrClickToggleCrowdSuppression)
+        if (DtrCrowdToggleEnabled)
             actions.Add("toggle crowd suppression");
         if (Configuration.DtrClickOpenMainWindow)
             actions.Add("open main window");
@@ -735,7 +735,7 @@ public sealed class Plugin : IDalamudPlugin
             && !Configuration.DtrClickTogglePluginEnabled
             && !Configuration.DtrClickToggleBackgroundNoRender
             && !Configuration.DtrClickToggleForegroundNoRender
-            && !Configuration.DtrClickToggleCrowdSuppression
+            && !DtrCrowdToggleEnabled
             && !Configuration.DtrClickOpenMainWindow)
         {
             return;
@@ -755,8 +755,8 @@ public sealed class Plugin : IDalamudPlugin
         if (Configuration.DtrClickToggleForegroundNoRender)
             ToggleForegroundNoRender(source);
 
-        if (Configuration.DtrClickToggleCrowdSuppression)
-            SetCrowdSuppressionEnabled(!Configuration.CrowdSuppressionEnabled, source, enablePluginOnEnable: true);
+        if (DtrCrowdToggleEnabled)
+            SetCrowdSuppressionEnabled(!CrowdSuppressionEnabled, source);
 
         if (Configuration.DtrClickOpenMainWindow)
             mainWindow.IsOpen = true;
@@ -932,22 +932,25 @@ public sealed class Plugin : IDalamudPlugin
         ArmForegroundNoRender(source);
     }
 
-    public void SetCrowdSuppressionEnabled(bool enabled, string source, bool enablePluginOnEnable = false)
+    internal void SetCrowdSuppressionEnabled(bool enabled, string source)
     {
-        Configuration.CrowdSuppressionEnabled = enabled;
-        if (enabled && enablePluginOnEnable)
-            Configuration.PluginEnabled = true;
-        if (!enabled)
-            ActorSuppressionService.ShowAll();
+        if (!DebugModeEnabled)
+            return;
 
-        Configuration.Save();
+        CrowdSuppressionEnabled = enabled;
+        if (enabled && !Configuration.PluginEnabled)
+        {
+            Configuration.PluginEnabled = true;
+            Configuration.Save();
+        }
+
         ApplyConfiguration();
         UpdateDtrBar();
         Log.Information("[DPS] Crowd suppression {State} via {Source}.", enabled ? "enabled" : "disabled", source);
     }
 
-    public void ToggleCrowdSuppressionHotkey()
-        => SetCrowdSuppressionEnabled(!Configuration.CrowdSuppressionEnabled, "crowd hotkey", enablePluginOnEnable: true);
+    private void ToggleCrowdSuppressionHotkey()
+        => SetCrowdSuppressionEnabled(!CrowdSuppressionEnabled, "crowd hotkey");
 
     public void AllOff(string source)
     {
@@ -956,7 +959,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration.PluginEnabled = false;
         Configuration.BackgroundNoRenderEnabled = false;
         Configuration.ForegroundNoRenderEnabled = false;
-        Configuration.CrowdSuppressionEnabled = false;
+        CrowdSuppressionEnabled = false;
         FreeNativeWindows.SetEnabled(false, save: false);
         ForegroundRenderControlService.RestoreRender($"all off via {source}");
         ActorSuppressionService.ShowAll();
@@ -1022,13 +1025,7 @@ public sealed class Plugin : IDalamudPlugin
 
         if (trimmedArguments.Equals("debug", StringComparison.OrdinalIgnoreCase))
         {
-            if (!DebugModeEnabled)
-            {
-                DebugModeEnabled = true;
-                ApplyConfiguration();
-                Log.Information("[DPS] Debug mode enabled for this session.");
-            }
-
+            SetDebugMode(true);
             mainWindow.IsOpen = true;
             return;
         }
@@ -1074,13 +1071,7 @@ public sealed class Plugin : IDalamudPlugin
         if (trimmedArguments.Equals("debug off", StringComparison.OrdinalIgnoreCase) ||
             trimmedArguments.Equals("nodebug", StringComparison.OrdinalIgnoreCase))
         {
-            if (DebugModeEnabled)
-            {
-                DebugModeEnabled = false;
-                ApplyConfiguration();
-                Log.Information("[DPS] Debug mode disabled for this session.");
-            }
-
+            SetDebugMode(false);
             mainWindow.IsOpen = true;
             return;
         }
@@ -1132,7 +1123,7 @@ public sealed class Plugin : IDalamudPlugin
             {
                 try
                 {
-                    ActorSuppressionService.Update(Configuration);
+                    ActorSuppressionService.Update(Configuration, DebugModeEnabled && CrowdSuppressionEnabled);
                 }
                 catch (Exception ex)
                 {
@@ -1440,7 +1431,7 @@ public sealed class Plugin : IDalamudPlugin
         var inputCaptured = IsKeyboardInputCaptured();
         TickHotkey(Configuration.ForegroundToggleHotkey, ref foregroundHotkeyDown, ToggleForegroundNoRenderHotkey, inputCaptured);
         TickHotkey(Configuration.BackgroundToggleHotkey, ref backgroundHotkeyDown, ToggleBackgroundNoRenderHotkey, inputCaptured);
-        TickHotkey(Configuration.CrowdToggleHotkey, ref crowdHotkeyDown, ToggleCrowdSuppressionHotkey, inputCaptured);
+        TickHotkey(Configuration.CrowdToggleHotkey, ref crowdHotkeyDown, ToggleCrowdSuppressionHotkey, inputCaptured || !DebugModeEnabled);
         TickHotkey(Configuration.AllOffHotkey, ref allOffHotkeyDown, () => AllOff("all off hotkey"), inputCaptured);
         TickHotkey(Configuration.WindowPlacementAndSizeLoadHotkey, ref windowPlacementAndSizeLoadHotkeyDown,
             () => LoadSavedWindowPlacementAndSize("window + size load hotkey"), inputCaptured);

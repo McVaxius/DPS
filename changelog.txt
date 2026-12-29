@@ -1,3 +1,7 @@
+2026-12-28 - 4.0.0.6 - Crowd Suppression
+
+- **Updated Crowd Suppression to be debug-only.** It starts off even for profiles that previously enabled it. `/dps debug` shows the Crowd tab, hotkey, and DTR action. `/dps debug off` restores actors hidden by DPS.
+
 2026-12-21 - 4.0.0.5 - Hotkey defaults
 
 - **Added suggested shortcuts in Hotkeys.** New profiles start with all nine shortcuts unchecked. Existing profiles get shortcuts in empty slots once. DPS keeps your checkbox choices and bindings, skips shortcuts already assigned in DPS, and leaves cleared slots empty after the update.

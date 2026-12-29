@@ -38,7 +38,6 @@ public class Configuration : IPluginConfiguration
     public bool DtrClickToggleBackgroundNoRender { get; set; }
     public bool DtrClickToggleForegroundNoRender { get; set; }
     public bool DtrClickToggleCrowdSuppression { get; set; }
-    public bool CrowdSuppressionEnabled { get; set; }
     public bool HideNonPartyPlayers { get; set; }
     public bool HideNonPartyPets { get; set; }
     public bool HideNonPartyChocobos { get; set; }

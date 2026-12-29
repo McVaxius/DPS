@@ -158,16 +158,21 @@ internal sealed class DpsAppearance : IDisposable
     {
         var config = plugin.Configuration;
         var enabled = UiText.T(config.PluginEnabled ? "Enabled" : "Disabled");
-        var hidden = plugin.ActorSuppressionService.HiddenPlayers + plugin.ActorSuppressionService.HiddenPets
-            + plugin.ActorSuppressionService.HiddenChocobos + plugin.ActorSuppressionService.HiddenMinions;
-        var detail = UiText.F("FG: {0} | BG: {1} | Crowd: {2}",
-            plugin.ForegroundRenderControlService.RenderDisabledByDps ? "Rendering off" : "Rendering on",
-            plugin.BackgroundRenderGateService.IsBackgroundNoRenderActive ? "Rendering off" : "Rendering on",
-            UiText.F("{0} hidden", hidden));
+        var foreground = plugin.ForegroundRenderControlService.RenderDisabledByDps ? "Rendering off" : "Rendering on";
+        var background = plugin.BackgroundRenderGateService.IsBackgroundNoRenderActive ? "Rendering off" : "Rendering on";
+        var detail = $"{UiText.F("{0}: {1}", "FG", foreground)} | {UiText.F("{0}: {1}", "BG", background)}";
+        var backgroundStatus = UiText.T(plugin.BackgroundRenderGateService.Status);
+        if (plugin.DebugModeEnabled)
+        {
+            var hidden = plugin.ActorSuppressionService.HiddenPlayers + plugin.ActorSuppressionService.HiddenPets
+                + plugin.ActorSuppressionService.HiddenChocobos + plugin.ActorSuppressionService.HiddenMinions;
+            detail = UiText.F("FG: {0} | BG: {1} | Crowd: {2}", foreground, background, UiText.F("{0} hidden", hidden));
+            backgroundStatus += "\n" + UiText.T(plugin.ActorSuppressionService.Status);
+        }
+
         var tooltip = string.Join("\n", enabled, detail,
             UiText.T(plugin.ForegroundRenderControlService.Status),
-            UiText.T(plugin.BackgroundRenderGateService.Status),
-            UiText.T(plugin.ActorSuppressionService.Status),
+            backgroundStatus,
             UiText.F("RenderTrim requested: {0}", plugin.RenderTrimService.MasterRequested ? "Enabled" : "Disabled"));
         return new(config.UiDetailedTitlebarStatus ? enabled + " | " + detail : enabled,
             enabled, tooltip, config.PluginEnabled ? theme.Colors.Primary : theme.Colors.OnSurfaceVariant);
